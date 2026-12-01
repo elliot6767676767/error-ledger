@@ -843,77 +843,35 @@ const NOTE_HEADINGS = ['In simple words','Step by step','Example','Common mistak
 function noteBody(text){
   return text.split('\n').map(l => NOTE_HEADINGS.includes(l.trim().replace(/:$/, '')) ? `<h4>${esc(l.trim().replace(/:$/, ''))}</h4>` : esc(l)).join('\n').replace(/<\/h4>\n/g, '</h4>');
 }
+const blankNote = () => ({ title:'', subject:S.subjects[0] || '', body:'', err:'' });
 function viewNotes(){
-  const n = S.noteAsk;
+  const m = S.manual || (S.manual = blankNote());
   const subjOpts = sel => S.subjects.map(s => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
   return `<section class="panel">
-      <div class="head-row"><div><h1>My notes</h1><p class="hint">Notes for the things you don't understand yet. Ask Claude to explain a topic simply, or write your own.</p></div>
-        <button class="btn ghost" type="button" data-act="new-note">Write my own note</button></div>
-      ${S.manual ? `<div class="preview" style="display:flex; flex-direction:column; gap:12px">
-          <div class="field"><label for="mn-title">Title</label><input id="mn-title" type="text" maxlength="80" value="${esc(S.manual.title)}"></div>
-          <div class="field"><label for="mn-subject">Subject</label><select id="mn-subject">${subjOpts(S.manual.subject)}</select></div>
-          <div class="field"><label for="mn-body">Note</label><textarea id="mn-body" rows="6">${esc(S.manual.body)}</textarea></div>
-          ${S.manual.err ? `<p class="err">${esc(S.manual.err)}</p>` : ''}
-          <div class="actions"><button class="btn" type="button" data-act="save-manual">Save note</button><button class="btn ghost" type="button" data-act="cancel-manual">Cancel</button></div>
-        </div>` : ''}
-    </section>
-    <section class="panel">
-      <h2>What don't you understand?</h2>
+      <div><h1>My notes</h1><p class="hint">Write notes in your own words for the things you don't understand yet.</p></div>
       <div class="filters">
-        <div class="field" style="max-width:220px"><label for="na-subject">Subject</label><select id="na-subject">${subjOpts(n.subject || S.subjects[0])}</select></div>
+        <div class="field"><label for="mn-title">Title</label><input id="mn-title" type="text" maxlength="80" value="${esc(m.title)}" placeholder="e.g. Why the inequality sign flips"></div>
+        <div class="field" style="max-width:220px"><label for="mn-subject">Subject</label><select id="mn-subject">${subjOpts(m.subject)}</select></div>
       </div>
-      <div class="field"><label for="na-text">Describe it in your own words</label>
-        <textarea id="na-text" rows="3" placeholder="e.g. Why do we flip the sign when we divide an inequality by a negative number?">${esc(n.text)}</textarea></div>
-      ${S.sample
-        ? `<div class="actions"><button class="btn" type="button" data-act="make-note" ${n.busy ? 'disabled' : ''}>${n.busy ? 'Claude is writing…' : 'Make a note with Claude'}</button></div>`
-        : aiNotice()}
-      ${n.err ? `<p class="err">${esc(n.err)}</p>` : ''}
-      ${n.preview || n.busy ? `<div class="preview"><div class="nbody" id="note-preview">${n.preview ? noteBody(n.preview) : 'Thinking…'}</div></div>
-        ${!n.busy && n.preview ? `<div class="actions"><button class="btn" type="button" data-act="save-ai-note">Save to my notes</button><button class="btn ghost" type="button" data-act="discard-ai-note">Discard</button></div>` : ''}` : ''}
+      <div class="field"><label for="mn-body">Note</label>
+        <textarea id="mn-body" rows="7" placeholder="Explain it in your own words. What it means, the steps, an example, and the mistake to avoid.">${esc(m.body)}</textarea></div>
+      ${m.err ? `<p class="err">${esc(m.err)}</p>` : ''}
+      <div class="actions"><button class="btn" type="button" data-act="save-manual">Save note</button>
+        ${m.title || m.body ? '<button class="btn ghost" type="button" data-act="cancel-manual">Clear</button>' : ''}</div>
     </section>
     <section class="panel">
       <h2>Saved notes <span class="hint">(${S.notes.length})</span></h2>
       ${S.notes.length ? `<div class="list">${S.notes.map(nt => `
         <details class="mcard ncard"><summary>
-            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.ai ? '<span class="chip">By Claude</span>' : ''} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
+            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
             <b>${esc(nt.title)}</b></summary>
           <div class="nbody">${noteBody(nt.body)}</div>
           <div class="actions">${S.confirmDel === nt.id
             ? `<span class="hint">Delete this note?</span><button class="btn danger sm" type="button" data-act="del-note" data-id="${nt.id}">Delete</button><button class="btn ghost sm" type="button" data-act="cancel-del">Cancel</button>`
             : `<button class="btn ghost sm" type="button" data-act="ask-del" data-id="${nt.id}">Delete</button>`}</div>
         </details>`).join('')}</div>`
-      : `<div class="empty"><p><b>No notes yet.</b></p><p class="hint">Ask Claude to explain something above, or tap "Make a note" on any mistake.</p></div>`}
+      : `<div class="empty"><p><b>No notes yet.</b></p><p class="hint">Write your first note above, or tap "Make a note" on any mistake.</p></div>`}
     </section>`;
-}
-async function makeNote(){
-  const n = S.noteAsk;
-  n.subject = n.subject || S.subjects[0];
-  if (!n.text.trim()){ n.err = 'Describe what you don\'t understand first.'; render(); return; }
-  n.err = ''; n.busy = true; n.preview = ''; render();
-  const prompt = `You are a patient tutor for a Singapore ${S.level} student${S.age ? ` (age ${S.age})` : ''}. In ${n.subject}, the student doesn't understand this:
-"${n.text.trim().slice(0, 1500)}"
-
-Write a short study note they can keep, in simple words for a ${S.level} student, following the Singapore MOE syllabus.
-Only use methods and terms taught by ${S.level} (for example, use model drawing rather than algebra for primary students before P6).${topicsFor(S.level, n.subject) ? ` ${n.subject} topics taught in ${S.level}: ${topicsFor(S.level, n.subject).now.join('; ')}.` : ''}
-Use exactly these four headings, each on its own line with nothing else on that line:
-In simple words
-Step by step
-Example
-Common mistake to avoid
-
-Under 220 words. Plain text only: no markdown, no # or * symbols, no bold. ${/Chinese/.test(n.subject) ? 'Write the note in Chinese, with English in brackets for hard words.' : ''}`;
-  try {
-    const r = await S.sample(prompt, { cache:false, onText: ({ text }) => {
-      n.preview = text; const el = document.getElementById('note-preview'); if (el) el.innerHTML = noteBody(text);
-    }});
-    n.preview = r.text;
-  } catch (e){
-    if (AI_OFF.includes(e?.code)) aiOff(e.code);
-    n.preview = e?.text || '';
-    n.err = e?.code === 'rate_limited' ? "Claude is busy or you've hit a usage limit. Try again in a bit." : e?.code === 'cancelled' ? '' : "Claude couldn't write the note this time. Try again.";
-  }
-  n.busy = false;
-  if (S.view === 'notes') render();
 }
 
 /* ---------- Revise ---------- */
@@ -954,21 +912,19 @@ function buildDeck(subject){
   return [...own, ...deck.filter(q => !S.seen.has(q.q)), ...deck.filter(q => S.seen.has(q.q))];
 }
 const AI_OFF = ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'];
-function aiOff(code){ S.sample = null; S.aiState = code === 'not_granted' ? 'denied' : 'unavailable'; }
+function aiOff(code){ S.sample = null; S.aiState = code === 'not_granted' ? 'notallowed' : code === 'sampling_disabled' ? 'nokey' : 'unavailable'; }
 // What to show instead of a Claude button, and how to fix it
 function aiNotice(){
+  const box = (title, body, retry) => `<div class="banner" style="font-weight:400; display:flex; flex-direction:column; gap:6px">
+      <b>${title}</b><span>${body}</span>
+      ${retry ? '<div class="actions"><button class="btn ghost sm" type="button" data-act="ai-retry">Try again</button></div>' : ''}</div>`;
   if (S.aiState === 'checking') return '<p class="hint" role="status">Connecting to Claude…</p>';
-  if (S.aiState === 'denied') return `<div class="banner" style="font-weight:400; display:flex; flex-direction:column; gap:8px">
-      <b>Claude is switched off for this page.</b>
-      <span>This happens if you said no to (or closed) the "Allow Claude?" pop-up. Switch it back on to make notes, check your work and get new questions.</span>
-      <div class="actions"><button class="btn sm" type="button" data-act="ai-on">Turn Claude on</button></div>
-      ${S.aiHelp ? '<span class="hint">If nothing opened: use the page\'s menu at the top of the artifact, open <b>Permissions</b>, and switch Claude on. Then reload the page.</span>' : ''}
-    </div>`;
-  return `<div class="banner" style="font-weight:400; display:flex; flex-direction:column; gap:6px">
-      <b>Claude features aren't switched on yet.</b>
-      <span>They need a Claude API key, which can be added later. For now, write your own notes and mark your own work.</span>
-    </div>`;
+  if (S.aiState === 'notallowed') return box("Claude isn't switched on for this account.", 'Only the email set as OWNER_EMAIL (or listed in ALLOWED_EMAILS) in Vercel can use Claude. For now, write your own notes and mark your own work.');
+  if (S.aiState === 'signin') return box('Log in again to use Claude.', 'Your login has expired. Log out and log back in.');
+  if (S.aiState === 'unavailable') return box("Couldn't reach Claude.", 'Check your internet connection and try again.', true);
+  return box("Claude features aren't switched on yet.", 'They need a Claude API key: add ANTHROPIC_API_KEY in Vercel, then redeploy. For now, write your own notes and mark your own work.', true);
 }
+
 async function startReview({ rescue = false, subject = '', topic = '' } = {}){
   const target = rescue ? 20 : 5;
   R = { deck: buildDeck(subject), rescue, subject, topic, target, done:0, idx:0, work:'', photo:null, photoErr:'', check:null, good:0, again:0, finished:false, loading:!!S.sample };
@@ -1366,6 +1322,7 @@ async function enterApp(){
   applyDecay();
   S.logDraft = blankLog();
   store.last = '';
+  S.aiState = 'checking'; checkAi();
   const h = (location.hash || '').slice(1);
   go(TAB_IDS.includes(h) ? h : 'dashboard');
 }
@@ -1403,7 +1360,6 @@ document.addEventListener('click', e => {
       if (!validAge(S.age)) S.errors.age = 'Enter an age from 5 to 25, or leave it blank.';
       if (!Object.keys(S.errors).length) S.view = 'pick';
       render(); break;
-    case 'ai-on': turnAiOn(); break;
     case 'ai-retry': S.aiState = 'checking'; render(); checkAi(); break;
     case 'tt-apply': {
       if (!(store.owner || S.forceOwner)) break;
@@ -1458,20 +1414,13 @@ document.addEventListener('click', e => {
     case 'remove-examples': S.mistakes = S.mistakes.filter(m => !m.example); S.notes = S.notes.filter(n => !n.example); S.exampleData = false; S.flash = 'Example mistakes and notes removed.'; render(); break;
     case 'note-from': {
       const m = S.mistakes.find(x => x.id === id);
-      Object.assign(S.noteAsk, { subject: m.subject, text: `Explain how to do this question: ${m.q}`, preview:'', err:'' });
-      go('notes'); document.getElementById('na-text')?.focus(); break; }
-    case 'make-note': makeNote(); break;
-    case 'save-ai-note': {
-      const n = S.noteAsk;
-      S.notes.unshift({ id:uid(), ai:true, date:Date.now(), subject: n.subject || S.subjects[0], title: n.text.trim().replace(/^Explain how to do this question:\s*/, '').slice(0, 70), body: n.preview });
-      Object.assign(n, { text:'', preview:'', err:'' }); S.flash = 'Note saved.'; render(); break; }
-    case 'discard-ai-note': S.noteAsk.preview = ''; render(); break;
-    case 'new-note': S.manual = { title:'', subject:S.subjects[0], body:'', err:'' }; render(); document.getElementById('mn-title')?.focus(); break;
-    case 'cancel-manual': S.manual = null; render(); break;
+      S.manual = { title: `${m.topic}: ${m.q}`.slice(0, 80), subject: m.subject, body:'', err:'' };
+      go('notes'); document.getElementById('mn-body')?.focus(); break; }
+    case 'cancel-manual': S.manual = blankNote(); render(); break;
     case 'save-manual':
       if (!S.manual.title.trim() || !S.manual.body.trim()){ S.manual.err = 'Add a title and some text.'; render(); break; }
       S.notes.unshift({ id:uid(), date:Date.now(), subject:S.manual.subject, title:S.manual.title.trim(), body:S.manual.body.trim() });
-      S.manual = null; S.flash = 'Note saved.'; render(); break;
+      S.manual = blankNote(); S.flash = 'Note saved.'; render(); break;
   }
 });
 
@@ -1595,32 +1544,67 @@ let lastActive = Date.now();
 ['click','keydown','touchstart'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive:true }));
 setInterval(() => { if (TAB_IDS.includes(S.view) && Date.now() - lastActive > 30 * 60 * 1000) lockApp(); }, 60 * 1000);
 
-let sampleRef = null, permsRef = null;
+/* Claude features: the browser talks to /api/claude, which holds the API key on the server */
+const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+// Shrink photos before sending (keeps requests small and fast)
+async function shrinkImage(blob){
+  try {
+    const bmp = await createImageBitmap(blob);
+    const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    return (await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85))) || blob;
+  } catch { return blob; }
+}
+async function authToken(){
+  try { const { data } = await store.sb.auth.getSession(); return data?.session?.access_token || ''; } catch { return ''; }
+}
+async function claudeCall(prompt, opts = {}){
+  const token = await authToken();
+  if (!token) throw { code:'session_expired', message:'Not signed in' };
+  const list = !opts.images ? [] : (opts.images instanceof Blob ? [opts.images] : [...opts.images]);
+  const images = [];
+  for (const b of list.slice(0, S.sampleMax)){
+    const small = await shrinkImage(b);
+    images.push({ media_type: /^image\/(jpeg|png|webp|gif)$/.test(small.type) ? small.type : 'image/jpeg', data: await toB64(small) });
+  }
+  const text = typeof prompt === 'string' ? prompt : prompt.map(m => m.content).join('\n\n');
+  let r;
+  try {
+    r = await fetch('/api/claude', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + token },
+      body: JSON.stringify({ prompt: text, images, quick: opts.modelTier === 'quick' }), signal: opts.signal });
+  } catch (e){ throw { code: e?.name === 'AbortError' ? 'cancelled' : 'upstream_error', message: String(e) }; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.code){
+    const code = j.code === 'nokey' || j.code === 'badkey' ? 'sampling_disabled' : j.code === 'notallowed' ? 'not_granted'
+      : j.code || ({ 401:'session_expired', 403:'not_granted', 413:'image_rejected', 429:'rate_limited' })[r.status] || 'upstream_error';
+    throw { code, message: j.message || '' };
+  }
+  opts.onText?.({ text: j.text, delta: j.text });
+  return { text: j.text, truncated: !!j.truncated };
+}
+function parseJsonLoose(t){
+  try { return JSON.parse(t); } catch {}
+  const f = t.match(/```(?:json)?\s*([\s\S]*?)```/); if (f){ try { return JSON.parse(f[1]); } catch {} }
+  const i = t.search(/[\[{]/), j = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  if (i >= 0 && j > i){ try { return JSON.parse(t.slice(i, j + 1)); } catch {} }
+  throw { code:'invalid_json', text: t };
+}
+const claudeClient = Object.assign((p, o) => claudeCall(p, o), {
+  json: async (p, o = {}) => parseJsonLoose((await claudeCall(p + '\n\nReply with only the JSON, no other text.', o)).text),
+  limits: async () => ({ images:{ maxCount: S.sampleMax } }),
+});
+// Ask the server whether Claude is switched on for this account
 async function checkAi(){
+  if (!store.ok || !store.user){ S.sample = null; S.aiState = 'signin'; return; }
   try {
-    const [s, p] = await Promise.all([window.claude?.use?.('sample'), window.claude?.use?.('permissions')]);
-    sampleRef = s || null; permsRef = p || null;
-    const st = p ? await p.state('sample').catch(() => null) : null;
-    if (!s || st === 'unavailable'){ S.sample = null; S.aiState = 'unavailable'; }
-    else if (st === 'denied'){ S.sample = null; S.aiState = 'denied'; }
-    else {
-      const lim = await s.limits().catch(() => null);
-      S.sample = s; S.aiState = 'ready'; S.sampleImages = !!lim?.images; S.sampleMax = lim?.images?.maxCount || 1;
-    }
+    const r = await fetch('/api/claude', { headers:{ Authorization:'Bearer ' + (await authToken()) }, cache:'no-store' });
+    const j = r.status === 404 ? { enabled:false, reason:'nokey' } : await r.json();
+    if (j.enabled){ S.sample = claudeClient; S.sampleImages = true; S.sampleMax = j.maxImages || 3; S.aiState = 'ready'; }
+    else { S.sample = null; S.aiState = j.reason === 'notallowed' ? 'notallowed' : j.reason === 'signin' ? 'signin' : 'nokey'; }
   } catch { S.sample = null; S.aiState = 'unavailable'; }
-  render();
+  if (TAB_IDS.includes(S.view)) render();
 }
-async function turnAiOn(){
-  if (!permsRef){ S.aiHelp = true; render(); return; }
-  try {
-    const r = await permsRef.request(['sample']);
-    if (r?.sample !== 'granted'){ await permsRef.manage(); }
-  } catch { S.aiHelp = true; }
-  await checkAi();
-  if (S.aiState !== 'ready') S.aiHelp = true;
-  render();
-}
-checkAi();
 
 $('#brand-auth').innerHTML = LOGO;
 $('#brand-app').innerHTML = LOGO;

@@ -1,0 +1,8 @@
+{
+  "name": "error-ledger",
+  "private": true,
+  "description": "Error Ledger study app. No build step: Vercel serves index.html and runs the functions in /api.",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.0.0"
+  }
+}
