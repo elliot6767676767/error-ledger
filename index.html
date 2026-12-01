@@ -1,0 +1,1630 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Error Ledger</title>
+<meta name="description" content="Log the questions you get wrong, revise them, and keep your study pet alive.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: graph-paper desk. Signed out: pet habitat beside a form card. Signed in: sticky tab bar over one working column. */
+:root{
+  --bg:#eef1f6; --grid:rgba(40,70,140,.07); --surface:#ffffff; --surface-2:#f4f6fb;
+  --ink:#141c33; --muted:#59647e; --line:#d5dbe7;
+  --pen:#cf2c44; --pen-soft:rgba(207,44,68,.10);
+  --blue:#2f5fd0; --blue-soft:rgba(47,95,208,.10);
+  --ok:#1d8656; --warn:#b56f00; --hi:#f7dc55;
+  --habitat:#dfe9ff; --habitat-2:#c9dafc; --logo-tick:#f7dc55;
+  --t-concept:#2f5fd0; --t-method:#5f7d1e; --t-careless:#cf2c44; --t-misread:#8650c4; --t-memory:#0f8585; --t-time:#b56f00;
+  --display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
+  --body:"Atkinson Hyperlegible",system-ui,-apple-system,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --shadow:0 1px 2px rgba(20,28,51,.06),0 8px 28px rgba(20,28,51,.08);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1322; --grid:rgba(140,170,255,.05); --surface:#161d31; --surface-2:#1c2440;
+  --ink:#e7ebf5; --muted:#98a3bc; --line:#2b3553;
+  --pen:#ff5d72; --pen-soft:rgba(255,93,114,.14);
+  --blue:#7aa2ff; --blue-soft:rgba(122,162,255,.14);
+  --ok:#45c88f; --warn:#f0a83a; --hi:#e3c640;
+  --habitat:#1a2442; --habitat-2:#22305a; --logo-tick:#1d8656;
+  --t-concept:#7aa2ff; --t-method:#a5c95a; --t-careless:#ff5d72; --t-misread:#b78cf0; --t-memory:#4fd1c9; --t-time:#f0a83a;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 28px rgba(0,0,0,.3);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0e1322; --grid:rgba(140,170,255,.05); --surface:#161d31; --surface-2:#1c2440;
+  --ink:#e7ebf5; --muted:#98a3bc; --line:#2b3553;
+  --pen:#ff5d72; --pen-soft:rgba(255,93,114,.14);
+  --blue:#7aa2ff; --blue-soft:rgba(122,162,255,.14);
+  --ok:#45c88f; --warn:#f0a83a; --hi:#e3c640;
+  --habitat:#1a2442; --habitat-2:#22305a; --logo-tick:#1d8656;
+  --t-concept:#7aa2ff; --t-method:#a5c95a; --t-careless:#ff5d72; --t-misread:#b78cf0; --t-memory:#4fd1c9; --t-time:#f0a83a;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 28px rgba(0,0,0,.3);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+img{max-width:100%}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--body); font-size:16px; line-height:1.5;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;
+  padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:20px 40px; margin:0;
+}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:30; background:var(--bg)}
+h1,h2,h3,h4{font-family:var(--display); text-wrap:balance; margin:0; line-height:1.15}
+h1{font-size:clamp(1.6rem,3.4vw,2.2rem)} h2{font-size:1.3rem} h3{font-size:1.05rem}
+p{margin:0}
+button,input,select,textarea{font:inherit; color:inherit}
+:focus-visible{outline:3px solid var(--blue); outline-offset:2px}
+
+/* Brand */
+.brand{display:flex; align-items:center; gap:10px; font-family:var(--display); font-weight:800; font-size:1.2rem; white-space:nowrap}
+.brand .wm b{color:var(--pen); font-weight:800}
+.logo{width:36px; height:36px; flex:none}
+.logo .bg{fill:var(--ink)}
+.logo .rule{stroke:var(--surface); opacity:.35; fill:none; stroke-width:2; stroke-linecap:round}
+.logo .strike{stroke:var(--pen); fill:none; stroke-width:2.6; stroke-linecap:round}
+.logo .tick{stroke:var(--logo-tick); fill:none; stroke-width:3; stroke-linecap:round; stroke-linejoin:round}
+
+/* Signed-out layout */
+.wrap{max-width:1040px; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:stretch}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}}
+.habitat{position:relative; border-radius:20px; padding:32px; overflow:hidden; min-width:0;
+  background:radial-gradient(120% 80% at 50% 110%,var(--habitat-2),var(--habitat) 60%); display:flex; flex-direction:column; gap:20px}
+.tagline{font-size:clamp(1.8rem,4vw,2.6rem); font-weight:800; letter-spacing:-.02em}
+.tagline s{color:var(--pen); text-decoration-thickness:3px}
+.tagline mark{background:linear-gradient(transparent 58%,color-mix(in srgb,var(--hi) 70%,transparent) 58%); color:inherit; padding:0 .1em}
+.lede{color:var(--muted); max-width:42ch}
+.stage{flex:1; display:grid; place-items:center; min-height:200px; position:relative}
+.ground{position:absolute; bottom:18px; width:160px; height:14px; border-radius:50%; background:rgba(20,28,51,.12)}
+.bubble{position:absolute; top:6px; right:8%; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:8px 12px; font-size:.9rem; max-width:220px; box-shadow:var(--shadow)}
+.foot{font-family:var(--mono); font-size:.75rem; color:var(--muted); letter-spacing:.02em}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:32px; box-shadow:var(--shadow); min-width:0; display:flex; flex-direction:column; gap:20px}
+@media (max-width:480px){.card,.habitat{padding:22px}}
+
+/* Pet */
+.pet{font-size:110px; line-height:1; display:inline-block; animation:bob 2.6s ease-in-out infinite; transition:filter .4s, opacity .4s, transform .4s; user-select:none}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.pet.okay{animation-duration:3.6s}
+.pet.hungry{animation-duration:5s; filter:saturate(.6)}
+.pet.sick{animation:none; filter:saturate(.2) brightness(.9); transform:rotate(-8deg)}
+.pet.gone{animation:none; filter:grayscale(1); opacity:.35; transform:rotate(90deg) translateY(10px)}
+
+/* Signed-in shell */
+.topbar{position:sticky; top:calc(env(safe-area-inset-top,0px) + 8px); z-index:20; max-width:1040px; margin:0 auto;
+  background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow);
+  display:flex; align-items:center; gap:12px; padding:8px 10px 8px 12px}
+.tabs-nav{display:flex; gap:4px; overflow-x:auto; flex:1; min-width:0; scrollbar-width:none}
+.tabs-nav::-webkit-scrollbar{display:none}
+.tab{border:0; background:transparent; padding:9px 14px; border-radius:10px; font-weight:700; color:var(--muted); white-space:nowrap; cursor:pointer}
+.tab:hover{background:var(--surface-2); color:var(--ink)}
+.tab[aria-current="page"]{background:var(--ink); color:var(--surface)}
+.tab .count{font-family:var(--mono); font-size:.7rem; background:var(--pen); color:#fff; border-radius:99px; padding:1px 6px; margin-left:4px}
+.petchip{display:flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--surface-2); border-radius:99px; padding:4px 10px 4px 6px; cursor:pointer; font-family:var(--mono); font-size:.8rem; white-space:nowrap}
+.petchip .pet{font-size:22px; animation:none}
+.topbar > .brand, .topbar > .petchip{flex:none}
+@media (max-width:980px){.topbar .brand .wm{display:none}}
+@media (max-width:640px){.topbar{gap:8px} .tab{padding:9px 10px}}
+.tt{border:2px dashed var(--warn); background:var(--surface)}
+.app{max-width:1040px; margin:20px auto 0; display:flex; flex-direction:column; gap:18px}
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:24px; display:flex; flex-direction:column; gap:16px; min-width:0}
+@media (max-width:480px){.panel{padding:18px}}
+.panel.hero{background:radial-gradient(120% 90% at 80% 120%,var(--habitat-2),var(--habitat) 65%); border-color:transparent}
+.grid2{display:grid; grid-template-columns:1.2fr 1fr; gap:18px}
+@media (max-width:820px){.grid2{grid-template-columns:1fr}}
+.head-row{display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap}
+
+/* Forms */
+.tabs{display:grid; grid-template-columns:1fr 1fr; background:var(--surface-2); border-radius:12px; padding:4px; gap:4px}
+.tabs button{border:0; background:transparent; padding:10px; border-radius:9px; font-weight:700; cursor:pointer; color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(20,28,51,.12)}
+form{display:flex; flex-direction:column; gap:14px}
+.field{display:flex; flex-direction:column; gap:6px; min-width:0}
+label,.lbl{font-weight:700; font-size:.9rem}
+.input-row{position:relative}
+select,input[type=text],input[type=email],input[type=password],input[type=number],textarea{
+  width:100%; padding:11px 14px; border:1.5px solid var(--line); border-radius:10px; background:var(--surface)}
+textarea{resize:vertical}
+select:focus,input:focus,textarea:focus{border-color:var(--blue); outline:none; box-shadow:0 0 0 3px var(--blue-soft)}
+[aria-invalid="true"]{border-color:var(--pen)!important}
+.peek{position:absolute; right:6px; top:50%; transform:translateY(-50%); border:0; background:transparent; color:var(--blue); font-weight:700; font-size:.85rem; cursor:pointer; padding:6px 8px; border-radius:6px}
+.err{color:var(--pen); font-size:.85rem}
+.row{display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; font-size:.9rem}
+.check{display:flex; gap:8px; align-items:center; font-weight:400}
+.link{background:none; border:0; color:var(--blue); font-weight:700; cursor:pointer; padding:0; text-decoration:underline; text-underline-offset:3px}
+.btn{border:0; border-radius:12px; padding:12px 18px; font-weight:700; cursor:pointer; background:var(--ink); color:var(--surface); font-size:1rem; text-align:center}
+.btn:hover{filter:brightness(1.12)}
+.btn.ghost{background:transparent; color:var(--ink); border:1.5px solid var(--line)}
+.btn.danger{background:var(--pen); color:#fff}
+.btn.sm{padding:8px 12px; font-size:.88rem; border-radius:10px}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+label.btn{display:inline-block}
+label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
+.actions{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.meter{display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-top:2px}
+.meter span{height:5px; border-radius:3px; background:var(--line)}
+.meter[data-s="1"] span:nth-child(-n+1){background:var(--pen)}
+.meter[data-s="2"] span:nth-child(-n+2){background:var(--warn)}
+.meter[data-s="3"] span:nth-child(-n+3){background:var(--blue)}
+.meter[data-s="4"] span{background:var(--ok)}
+.hint{color:var(--muted); font-size:.88rem}
+.note{font-size:.8rem; color:var(--muted); border-top:1px dashed var(--line); padding-top:12px}
+.steps{font-family:var(--mono); font-size:.72rem; color:var(--muted); letter-spacing:.06em; text-transform:uppercase}
+.flash{background:color-mix(in srgb,var(--ok) 12%,var(--surface)); border:1px solid var(--ok); color:var(--ink); border-radius:12px; padding:10px 14px; font-weight:700}
+.sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+.chips{display:flex; flex-wrap:wrap; gap:8px}
+.chip-btn{border:1.5px solid var(--line); background:var(--surface-2); border-radius:99px; padding:8px 14px; font-weight:700; cursor:pointer; min-width:52px}
+.chip-btn:hover{border-color:var(--blue)}
+.chip-btn[aria-pressed="true"]{border-color:var(--blue); background:var(--blue-soft); color:var(--blue)}
+.lvl-group{display:flex; flex-direction:column; gap:6px}
+.chip{font-family:var(--mono); font-size:.66rem; padding:2px 8px; border-radius:99px; border:1px solid var(--line); text-transform:uppercase; letter-spacing:.05em; white-space:nowrap}
+.tchip{font-size:.78rem; font-weight:700; padding:2px 10px; border-radius:99px; color:var(--c); border:1px solid var(--c); background:color-mix(in srgb,var(--c) 10%,transparent); white-space:nowrap}
+
+/* Animal picker */
+.animals{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+@media (max-width:480px){.animals{grid-template-columns:repeat(2,1fr)}}
+.animal{border:1.5px solid var(--line); border-radius:14px; background:var(--surface-2); padding:12px 8px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; position:relative}
+.animal .em{font-size:40px; line-height:1.1}
+.animal b{font-size:.9rem}
+.animal small{font-size:.72rem; color:var(--muted); line-height:1.3}
+.animal[aria-pressed="true"]{border-color:var(--blue); background:var(--blue-soft)}
+.animal.locked{cursor:not-allowed; opacity:.55}
+.animal .lock{position:absolute; top:6px; right:8px; font-family:var(--mono); font-size:.62rem; color:var(--muted)}
+
+/* Dashboard */
+.dash-head{display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; align-items:center}
+.pet-box{display:flex; align-items:center; gap:14px}
+.pet-box .pet{font-size:80px}
+.hp-box{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 14px; display:flex; flex-direction:column; gap:5px; min-width:170px}
+.hp-box b{font-family:var(--display); font-size:1.8rem; line-height:1; font-variant-numeric:tabular-nums}
+.hp-box b small{font-family:var(--body); font-size:.78rem; color:var(--muted); font-weight:400; margin-left:3px}
+.hp{height:8px; border-radius:6px; background:var(--surface-2); border:1px solid var(--line); overflow:hidden}
+.hp i{display:block; height:100%; border-radius:6px; transition:width .4s}
+.hp-box .state{font-weight:700; font-size:.8rem}
+.hp-box .btn{align-self:flex-start; margin-top:2px}
+.petbtn{background:none; border:0; padding:0; cursor:pointer; border-radius:16px}
+.topbar .logout{white-space:nowrap; flex:none}
+@media (max-width:480px){.topbar .logout{padding:7px 9px; font-size:.8rem}}
+.streak-row{display:flex; gap:18px 32px; align-items:center; flex-wrap:wrap}
+.big-streak{display:flex; align-items:baseline; gap:10px}
+.streak-n{font-family:var(--display); font-weight:800; font-size:3.6rem; line-height:1; color:var(--warn); font-variant-numeric:tabular-nums}
+.big-streak b{font-family:var(--display); font-size:1.15rem}
+.big-streak small{display:block; color:var(--muted); font-size:.82rem}
+.week{display:flex; gap:6px}
+.week span{width:32px; height:32px; border-radius:8px; background:var(--surface); border:1px solid var(--line); display:grid; place-items:center; font-family:var(--mono); font-size:.7rem; color:var(--muted)}
+.week span.on{background:var(--warn); border-color:var(--warn); color:var(--surface)}
+.week span.today{outline:2px solid var(--ink); outline-offset:1px}
+.banner{border-radius:12px; padding:12px 14px; border:1.5px solid var(--pen); background:var(--pen-soft); font-weight:700}
+.rules{display:grid; gap:8px; padding:0; margin:0; list-style:none; font-size:.92rem}
+.rules li{display:grid; grid-template-columns:76px 1fr; gap:10px; align-items:baseline}
+.rules .k{font-family:var(--mono); font-size:.78rem; color:var(--muted); font-variant-numeric:tabular-nums}
+.tips{margin:0; padding-left:20px; display:grid; gap:8px}
+
+/* Tiles and bars */
+.tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px}
+.tile{background:var(--surface-2); border-radius:12px; padding:12px 14px; min-width:0}
+.tile b{font-family:var(--display); font-size:1.6rem; display:block; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.tile span{font-size:.8rem; color:var(--muted)}
+.bars{display:flex; flex-direction:column; gap:6px}
+.bars details{border-radius:10px; padding:6px 8px}
+.bars details[open]{background:var(--surface-2)}
+.bars summary{list-style:none; cursor:pointer}
+.bars summary::-webkit-details-marker{display:none}
+.bar-row{display:grid; grid-template-columns:minmax(110px,150px) 1fr 34px; gap:10px; align-items:center; font-size:.9rem}
+.bar{height:12px; border-radius:6px; background:var(--surface-2); overflow:hidden}
+.bars details[open] .bar{background:var(--surface)}
+.bar i{display:block; height:100%; border-radius:6px; min-width:2px}
+.bar-row .n{font-family:var(--mono); font-size:.8rem; text-align:right; font-variant-numeric:tabular-nums}
+.why{display:grid; gap:4px; font-size:.9rem; padding:8px 2px 4px}
+.top-error{border-left:5px solid var(--c); padding-left:16px; display:flex; flex-direction:column; gap:6px}
+.top-error h3{font-size:1.5rem; color:var(--c)}
+
+/* Review */
+.prog{height:6px; border-radius:4px; background:var(--surface-2); overflow:hidden}
+.prog i{display:block; height:100%; background:var(--blue); transition:width .3s}
+.qcard{background:var(--surface-2); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:8px}
+.q{font-size:1.1rem; font-weight:700; white-space:pre-wrap; overflow-wrap:anywhere}
+.meta{font-size:.82rem; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+.drop{border:2px dashed var(--line); border-radius:14px; padding:18px; display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center; background:var(--surface); transition:background .2s, border-color .2s}
+.drop.over{border-color:var(--blue); background:var(--blue-soft)}
+.drop img{max-height:260px; border-radius:10px; border:1px solid var(--line); object-fit:contain}
+.drop .big{font-family:var(--display); font-weight:800; font-size:1.05rem}
+.thumbs{display:flex; gap:8px; flex-wrap:wrap; justify-content:center}
+.thumbs img{max-height:180px; border-radius:8px; border:1px solid var(--line); background:#fff}
+.qimg{max-height:300px; width:auto; border-radius:10px; border:1px solid var(--line); object-fit:contain; background:#fff; align-self:flex-start}
+.fb{border-radius:12px; padding:12px 14px; font-size:.92rem; border:1.5px solid var(--line); display:flex; flex-direction:column; gap:4px}
+.fb.correct{border-color:var(--ok)} .fb.partly{border-color:var(--warn)} .fb.incorrect,.fb.err{border-color:var(--pen)}
+.fb b.correct{color:var(--ok)} .fb b.partly{color:var(--warn)} .fb b.incorrect{color:var(--pen)}
+.ans{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+@media (max-width:520px){.ans{grid-template-columns:1fr}}
+.ans > div{border-radius:12px; padding:12px; background:var(--surface-2); min-width:0}
+.ans h4{margin:0 0 4px; font-size:.7rem; font-family:var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-weight:500}
+.ans .wrong p{color:var(--pen); text-decoration:line-through}
+.grades{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+.grades button{border:1.5px solid var(--line); background:var(--surface); border-radius:12px; padding:10px 4px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; font-weight:700}
+.grades button small{font-family:var(--mono); font-size:.7rem; color:var(--muted); font-weight:500}
+.grades button:hover{border-color:var(--blue)}
+.grades [data-g="0"]{color:var(--pen)} .grades [data-g="3"]{color:var(--ok)}
+.opt-cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px}
+.opt{border:1.5px solid var(--line); border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:10px; background:var(--surface-2)}
+
+/* Mistakes and notes */
+.list{display:flex; flex-direction:column; gap:12px}
+.mcard{border:1px solid var(--line); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:10px; background:var(--surface)}
+.filters{display:flex; gap:10px; flex-wrap:wrap}
+.filters .field{flex:1; min-width:150px}
+.empty{border:2px dashed var(--line); border-radius:14px; padding:24px; text-align:center; display:flex; flex-direction:column; gap:10px; align-items:center}
+.nbody{white-space:pre-wrap; overflow-wrap:anywhere; font-size:.95rem; line-height:1.6}
+.nbody h4{font-size:.95rem; margin:10px 0 2px; color:var(--blue)}
+.nbody h4:first-child{margin-top:0}
+.ncard summary{cursor:pointer; list-style:none; display:flex; flex-direction:column; gap:4px}
+.ncard summary::-webkit-details-marker{display:none}
+.ncard summary b{font-family:var(--display); font-size:1.05rem}
+.preview{background:var(--surface-2); border-radius:12px; padding:16px}
+@media (prefers-reduced-motion:reduce){.pet{animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- Signed out -->
+<div id="auth" class="wrap">
+  <section class="habitat" aria-label="Error Ledger">
+    <div class="brand" id="brand-auth"></div>
+    <h1 class="tagline">Get it <s>wrong</s> once.<br>Get it <mark>right</mark> for good.</h1>
+    <p class="lede">Log the questions you miss, review them before you forget, and keep your study pet alive while you do it.</p>
+    <div class="stage">
+      <div class="bubble" id="bubble">Hi! Pick me when you sign up.</div>
+      <div class="pet" id="pet" aria-hidden="true">🦊</div>
+      <div class="ground" aria-hidden="true"></div>
+    </div>
+    <p class="foot">PET HEALTH 100/100 · FED BY REVIEWS</p>
+  </section>
+  <section class="card" id="card" aria-live="polite"></section>
+</div>
+
+<!-- Signed in -->
+<div id="shell" hidden>
+  <header class="topbar">
+    <div class="brand" id="brand-app"></div>
+    <nav class="tabs-nav" id="topnav" aria-label="Sections"></nav>
+    <button type="button" class="petchip" id="petchip" data-act="change-pet" aria-label="Change pet"></button>
+    <button type="button" class="btn ghost sm logout" data-act="logout">Log out</button>
+  </header>
+  <main class="app" id="app" aria-live="polite"></main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+/* ================= Data ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const DAY = 864e5;
+
+const LOGO = `<svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+  <rect class="bg" x="1" y="1" width="34" height="34" rx="9"/>
+  <path class="rule" d="M9 11.5h18M9 18h18M9 24.5h8"/>
+  <path class="strike" d="M7.5 13.5 L25 9.5"/>
+  <path class="tick" d="M19.5 24.5l3.5 3.5 6.5-8"/></svg><span class="wm"><b>Error</b> Ledger</span>`;
+
+const ANIMALS = [
+  {id:'fox',   em:'🦊', name:'Fox',      trait:'Quick learner. Happy with short sessions.'},
+  {id:'owl',   em:'🦉', name:'Owl',      trait:'Night owl. Late-night reviews count extra.'},
+  {id:'axo',   em:'🦎', name:'Axolotl',  trait:'Forgiving. Revives with more health.'},
+  {id:'panda', em:'🐼', name:'Panda',    trait:'Loves streaks. Bonus on 3+ day streaks.'},
+  {id:'turtle',em:'🐢', name:'Turtle',   trait:'Slow and steady. +5 for sessions with no Again.'},
+  {id:'hedge', em:'🦔', name:'Hedgehog', trait:'Shy, but gains double from every session.'},
+  {id:'peng',  em:'🐧', name:'Penguin',  trait:'Unlocks after a 14-day streak.', locked:true},
+  {id:'dragon',em:'🐉', name:'Dragon',   trait:'Unlocks after mastering 50 mistakes.', locked:true},
+];
+const STATES = [
+  {min:70, key:'thriving', label:'Thriving', color:'var(--ok)',   say:n=>`${n} is bouncing around. Nice work!`},
+  {min:40, key:'okay',     label:'Okay',     color:'var(--blue)', say:n=>`${n} is fine, but would love a review.`},
+  {min:15, key:'hungry',   label:'Hungry',   color:'var(--warn)', say:n=>`${n} is hungry. One review session would help.`},
+  {min:1,  key:'sick',     label:'Sick',     color:'var(--pen)',  say:n=>`${n} is sick! Study today or they won't make it.`},
+  {min:0,  key:'gone',     label:'Gone',     color:'var(--muted)',say:n=>`${n} has died. A rescue session can still bring them back.`},
+];
+const DAILY_LOSS = 34; // 100 → 66 → 32 → 0: dies after 3 days with no studying
+
+const TYPES = {
+  concept: {label:'Concept gap',     short:"Didn't understand the idea",
+    why:"You haven't fully understood the idea behind the question, so you can't apply it to a new problem.",
+    fix:"Re-learn the idea: make a note in your own words, then try two easy questions on it."},
+  method:  {label:'Wrong method',    short:'Knew the topic, used the wrong approach',
+    why:"You know the topic but picked the wrong approach or skipped a step in the working.",
+    fix:"Before solving, write down which method you'll use and why. Show every step."},
+  careless:{label:'Careless slip',   short:'Arithmetic, sign, unit or copying error',
+    why:"You understand it, but slip on arithmetic, signs, units or copying, usually when rushing.",
+    fix:"Check signs and units on every line, and re-read your answer before moving on."},
+  misread: {label:'Misread question',short:'Answered a different question',
+    why:"You answered a different question from the one asked, often because you skimmed it.",
+    fix:"Underline what the question asks and the key words before you start."},
+  memory:  {label:'Forgot a fact',   short:'Formula, date, definition or word',
+    why:"You've forgotten a fact, formula, definition or word that the question needed.",
+    fix:"Keep a one-page fact sheet for each subject and read it daily. Review it here so it sticks."},
+  time:    {label:'Ran out of time', short:'Rushed or left it blank',
+    why:"You ran out of time or rushed, so you couldn't finish or check your work.",
+    fix:"Practise with a timer. Skip hard questions first and come back to them."},
+};
+const TYPE_KEYS = Object.keys(TYPES);
+
+const SUBJECTS = ['English','Chinese','Higher Chinese','Math','Science','History','Literature','Geography','Physics','Chemistry','Biology'];
+const LEVEL_GROUPS = [
+  {name:'Primary', levels:['P1','P2','P3','P4','P5','P6']},
+  {name:'Secondary', levels:['S1','S2','S3','S4']},
+  {name:'Junior College', levels:['JC1','JC2']},
+];
+const tierOf = lvl => (lvl || 'S3').startsWith('JC') ? 'JC' : (lvl || 'S3')[0];
+function defaultSubjects(lvl){
+  if (lvl === 'P1' || lvl === 'P2') return ['English','Chinese','Math'];
+  if (lvl[0] === 'P') return ['English','Chinese','Math','Science'];
+  if (lvl === 'S1' || lvl === 'S2') return ['English','Chinese','Math','Science','History','Literature','Geography'];
+  return ['English','Chinese','Math','Physics','Chemistry','Biology'];
+}
+
+// Built-in example questions (used when Claude can't write fresh ones)
+const BANK = [
+  {tier:'P', type:'concept', subject:'English', topic:'Subject-verb agreement', q:'Choose the correct word:\nNeither of the boys ___ late for school. (was / were)', mine:'were', correct:'was'},
+  {tier:'P', type:'memory', subject:'Chinese', topic:'词语', q:'选出正确的词语：\n他做事非常___，从不马虎。（认真 / 认识）', mine:'认识', correct:'认真'},
+  {tier:'P', type:'misread', subject:'Math', topic:'Percentage', q:'A shirt costs $40. It is sold at a 15% discount. What is the sale price?', mine:'$6', correct:'$34'},
+  {tier:'P', type:'method', subject:'Math', topic:'Fractions', q:'Ali ate 2/5 of a cake. Ben ate 1/3 of the remainder. What fraction of the cake was left?', mine:'4/15', correct:'2/5'},
+  {tier:'P', type:'concept', subject:'Science', topic:'Heat', q:'Why does a metal spoon feel colder than a wooden spoon at the same temperature?', mine:'The metal spoon is colder.', correct:'Metal is a better conductor of heat, so it takes heat from your hand faster.'},
+  {tier:'P', type:'memory', subject:'Science', topic:'Plants', q:'Name the part of the plant where photosynthesis mainly takes place.', mine:'Roots', correct:'Leaves'},
+  {tier:'S', type:'misread', subject:'English', topic:'Editing', q:'Find and correct the error:\n"Each of the students have submitted their essay."', mine:'their → his', correct:'have → has'},
+  {tier:'S', type:'concept', subject:'Chinese', topic:'成语', q:'"画蛇添足"是什么意思？', mine:'画画很厉害', correct:'做多余的事，反而把事情弄坏'},
+  {tier:'S', type:'careless', subject:'Math', topic:'Quadratic equations', q:'Solve 2x² − 5x − 3 = 0.', mine:'x = 3 or x = 1/2', correct:'x = 3 or x = −1/2'},
+  {tier:'S', type:'memory', subject:'Science', topic:'Cells', q:'Which part of a plant cell controls what enters and leaves the cell?', mine:'Cell wall', correct:'Cell membrane'},
+  {tier:'S', type:'concept', subject:'History', topic:'Founding of Singapore', q:'State one reason why the British chose Singapore as a trading port in 1819.', mine:'It had oil.', correct:'Its strategic location along the Straits of Malacca, or its deep natural harbour.'},
+  {tier:'S', type:'concept', subject:'Literature', topic:'Romeo and Juliet', q:'What does Juliet mean when she says "What\'s in a name?"', mine:"She doesn't like Romeo's name.", correct:"A name doesn't change who someone is, so Romeo's family name shouldn't matter."},
+  {tier:'S', type:'method', subject:'Geography', topic:'Relief rainfall', q:'Explain why the windward side of a mountain receives more rain.', mine:'It is closer to the sea.', correct:'Moist air is forced to rise, cools, condenses and forms rain.'},
+  {tier:'S', type:'careless', subject:'Physics', topic:'Units', q:'Convert 72 km/h to m/s.', mine:'259 m/s', correct:'20 m/s'},
+  {tier:'S', type:'careless', subject:'Chemistry', topic:'Mole concept', q:'How many grams of H₂O form from 4.0 g of H₂ with excess O₂?\n(2H₂ + O₂ → 2H₂O)', mine:'18 g', correct:'36 g'},
+  {tier:'S', type:'memory', subject:'Biology', topic:'Enzymes', q:'What does the enzyme amylase do?', mine:'Breaks down protein', correct:'Breaks down starch into maltose'},
+  {tier:'JC', type:'method', subject:'Math', topic:'Differentiation', q:'Differentiate f(x) = sin(3x²).', mine:'cos(3x²)', correct:'6x·cos(3x²)'},
+  {tier:'JC', type:'method', subject:'Math', topic:'Integration by parts', q:'Find ∫ x·eˣ dx.', mine:'x·eˣ + C', correct:'x·eˣ − eˣ + C'},
+  {tier:'JC', type:'time', subject:'Physics', topic:'Projectiles', q:'A ball is thrown horizontally at 12 m/s from a 20 m cliff. How far from the base does it land? (g = 9.8 m/s²)', mine:'Ran out of time', correct:'≈ 24 m'},
+  {tier:'JC', type:'careless', subject:'Chemistry', topic:'pH', q:'Calculate the pH of 0.01 mol/dm³ HCl.', mine:'1', correct:'2'},
+  {tier:'JC', type:'memory', subject:'Biology', topic:'Respiration', q:'Where in the cell does the Krebs cycle take place?', mine:'Cytoplasm', correct:'Mitochondrial matrix'},
+  {tier:'JC', type:'concept', subject:'English', topic:'General Paper', q:'In one sentence, what is the difference between a claim and evidence?', mine:'They mean the same thing.', correct:'A claim is the point you argue; evidence is the fact that supports it.'},
+];
+
+/* ---------- Singapore MOE syllabus: topics taught at each level ----------
+   Summarised from the current MOE syllabuses (Primary Math 2021, Primary Science 2023,
+   Lower Sec Math/Science, O-Level/G3 and H2 subjects). Schools sequence some topics differently. */
+const ALL_LEVELS = ['P1','P2','P3','P4','P5','P6','S1','S2','S3','S4','JC1','JC2'];
+const expandLv = r => { const [a, b] = r.split('-'); const i = ALL_LEVELS.indexOf(a), j = ALL_LEVELS.indexOf(b || a); return ALL_LEVELS.slice(i, j + 1); };
+const SYL_SRC = {
+  Math: {
+    P1:['Numbers to 100','Addition and subtraction','Multiplication and division (introduction)','Length','Money','Time (telling time to the hour and half hour)','Picture graphs','2D shapes and patterns'],
+    P2:['Numbers to 1000','Addition and subtraction within 1000','Multiplication tables of 2, 3, 4, 5 and 10','Fractions (halves, thirds, quarters)','Length and mass','Volume of liquid','Money','Time','Picture graphs with scales','2D and 3D shapes'],
+    P3:['Numbers to 10 000','Addition and subtraction','Multiplication tables of 6, 7, 8 and 9','Multiplication and division','Equivalent fractions','Adding and subtracting fractions','Length, mass and volume','Money','Time','Area and perimeter','Angles','Perpendicular and parallel lines','Bar graphs'],
+    P4:['Numbers to 100 000','Factors and multiples','Four operations on whole numbers','Mixed numbers and improper fractions','Fraction of a set','Decimals','Time (24-hour clock)','Area and perimeter of composite figures','Angles and 8-point compass','Squares and rectangles','Line symmetry','Tables and line graphs'],
+    P5:['Numbers to 10 million','Order of operations','Multiplying and dividing fractions','Fractions and division','Decimals (four operations)','Percentage','Rate','Ratio','Area of a triangle','Volume of cubes and cuboids','Angles in triangles and parallelograms','Average'],
+    P6:['Dividing fractions','Percentage (increase and decrease)','Ratio (changing ratios)','Speed','Algebra (simple expressions and equations)','Circles (area and circumference)','Volume of solids and liquids','Angles in geometric figures','Pie charts','Nets of solids'],
+    S1:['Prime factorisation, HCF and LCM','Real numbers and negative numbers','Approximation and estimation','Algebraic expressions and formulae','Linear equations','Angles, triangles and polygons','Ratio, rate and speed','Percentage','Linear functions and graphs','Number patterns','Statistics: data handling and charts'],
+    S2:['Expansion and factorisation of quadratics','Quadratic equations (by factorisation)','Algebraic fractions','Simultaneous linear equations','Direct and inverse proportion','Congruence and similarity',"Pythagoras' theorem",'Trigonometric ratios','Volume and surface area of pyramids, cones and spheres','Probability of single events','Averages: mean, median and mode'],
+    S3:['Quadratic equations and graphs','Indices and standard form','Linear inequalities','Coordinate geometry','Trigonometry (sine and cosine rules, bearings)','Circle properties','Arc length and sector area','Sets and Venn diagrams','Additional Math: polynomials, surds, logarithms, binomial theorem'],
+    S4:['Vectors','Cumulative frequency, box plots and standard deviation','Probability of combined events','Graphs of functions and rates of change','Additional Math: differentiation and integration','Additional Math: trigonometric identities and equations'],
+    JC1:['Functions and graphs','Sequences and series','Vectors (lines and planes)','Differentiation and applications','Integration techniques','Permutations and combinations','Probability','Discrete random variables and the binomial distribution'],
+    JC2:['Complex numbers','Maclaurin series','Differential equations','Definite integrals: area and volume','Normal distribution','Sampling','Hypothesis testing','Correlation and linear regression'],
+  },
+  Science: {
+    P3:['Living and non-living things','Diversity of plants and animals','Fungi and bacteria','Materials and their properties','Magnets'],
+    P4:['Plant parts and their functions','Human digestive system','Life cycles of plants and animals','States of matter','Light and shadows','Heat and temperature'],
+    P5:['Reproduction in plants and humans','The water cycle','Plant transport system','Human respiratory and circulatory systems','Cells','Electrical circuits'],
+    P6:['Forms of energy and energy conversion','Photosynthesis','Forces (friction, gravity, elastic spring force)','Food chains and food webs','Adaptations',"Man's impact on the environment"],
+    S1:['Scientific inquiry and lab safety','Classification of living things','Cells: structure and function','Particulate nature of matter','Elements, compounds and mixtures','Separation techniques','Physical quantities and measurement'],
+    S2:['Human digestive and transport systems','Sexual reproduction in humans','Ecosystems and energy flow','Acids and alkalis','Chemical changes','Forces and pressure','Energy and work','Heat transfer','Light: reflection and refraction','Electrical circuits'],
+    'S3-S4':['Combined Science Physics: kinematics, forces and energy','Combined Science Physics: electricity','Combined Science Chemistry: atomic structure and bonding','Combined Science Chemistry: acids, bases and salts','Combined Science Biology: cells, nutrition and transport'],
+  },
+  Physics: {
+    S3:['Physical quantities, units and measurement','Kinematics (speed, velocity, acceleration, graphs)',"Dynamics (Newton's laws)",'Turning effect of forces','Pressure','Energy, work and power','Kinetic particle model of matter','Thermal processes and thermal properties'],
+    S4:['General wave properties','Electromagnetic spectrum','Light (reflection, refraction, lenses)','Sound','Static electricity','Current electricity and D.C. circuits','Practical electricity','Magnetism and electromagnetism','Electromagnetic induction','Radioactivity'],
+    JC1:['Measurement','Kinematics','Dynamics','Forces','Work, energy and power','Motion in a circle','Gravitational field','Temperature and ideal gases','First law of thermodynamics','Oscillations','Wave motion','Superposition'],
+    JC2:['Electric fields','Current of electricity','D.C. circuits','Electromagnetism','Electromagnetic induction','Alternating current','Quantum physics','Nuclear physics'],
+  },
+  Chemistry: {
+    S3:['Experimental chemistry','Particulate nature of matter','Atomic structure','Chemical bonding (ionic, covalent, metallic)','Chemical formulae and equations','The mole concept and stoichiometry','Acids, bases and salts','Qualitative analysis'],
+    S4:['The Periodic Table','Metals and the reactivity series','Energy changes','Rate of reaction','Redox','Electrolysis','Organic chemistry (alkanes, alkenes, alcohols, carboxylic acids)','Polymers','Air and atmosphere'],
+    JC1:['Atomic structure','Chemical bonding','The gaseous state','Chemical energetics','Reaction kinetics','Chemical equilibria','Introduction to organic chemistry','Hydrocarbons','Halogen derivatives'],
+    JC2:['Acid-base equilibria','Electrochemistry','Transition elements','Periodic trends (Period 3, Groups 2 and 17)','Hydroxy compounds','Carbonyl compounds','Carboxylic acids and derivatives','Nitrogen compounds'],
+  },
+  Biology: {
+    S3:['Cell structure and organisation','Movement of substances (diffusion, osmosis)','Biological molecules','Enzymes','Nutrition in humans','Nutrition in plants (photosynthesis)','Transport in flowering plants','Transport in humans','Respiration in humans'],
+    S4:['Excretion in humans','Homeostasis','Coordination and response (nervous system, eye, hormones)','Infectious diseases','Reproduction','Inheritance and molecular genetics','Organisms and their environment'],
+    JC1:['Cell structure','Biomolecules','Membranes and transport','Cell and nuclear division','DNA and genomics','Gene expression','Organisation of the genome'],
+    JC2:['Photosynthesis and respiration','Cell signalling','Inheritance','Evolution','Infection and immunity','Climate change and biodiversity'],
+  },
+  History: {
+    S1:['Singapore before 1819 (Temasek)','The founding of modern Singapore (1819)','Colonial Singapore and the Straits Settlements','Immigrant communities'],
+    S2:['The Japanese Occupation','Post-war Singapore','Merger and separation (1963 to 1965)','Building a nation after independence'],
+    S3:['The Paris Peace Conference and the League of Nations',"Rise of authoritarian regimes (Nazi Germany, Stalin's USSR, militarist Japan)",'World War II in Europe'],
+    S4:['World War II in the Asia-Pacific','Origins of the Cold War','Cold War flashpoints (Korean War, Cuban Missile Crisis)','The end of the Cold War'],
+    'JC1-JC2':['The Cold War and Southeast Asia','Decolonisation and nation-building in Southeast Asia','Regional cooperation (ASEAN)','Economic development in Southeast Asia'],
+  },
+  Literature: {
+    'S1-S2':['Poetry: imagery, tone and sound devices','Prose: character, setting and plot','Drama: dialogue and stagecraft','Theme and message','Responding to unseen poems and passages'],
+    'S3-S4':['Set prose text: characterisation and themes','Set drama text: character and dramatic irony','Unseen poetry: analysis and comparison','Unseen prose: close reading','Writing a literature essay with evidence'],
+    'JC1-JC2':['Critical commentary on unseen poetry and prose','Set texts: themes and context','Comparative essays'],
+  },
+  Geography: {
+    S1:['Map reading and grid references','Water: sources and the water cycle','Housing: urbanisation and land use'],
+    S2:['Tourism','Weather and climate basics','Topographical maps and fieldwork'],
+    S3:['Tectonics: plate boundaries, earthquakes and volcanoes','Weather and climate','Climate change','Topographical map reading'],
+    S4:['Tourism: impacts and management','Food resources','Health and diseases','Geographical investigations (fieldwork)'],
+    'JC1-JC2':['Tropical environments','Development, economy and environment','Sustainable development'],
+  },
+  English: {
+    'P1-P2':['Phonics and spelling','Nouns and pronouns','Simple present and past tense','Punctuation and capital letters','Picture composition','Reading comprehension'],
+    'P3-P4':['Tenses','Subject-verb agreement','Prepositions and connectors','Vocabulary and cloze','Comprehension','Composition'],
+    'P5-P6':['Synthesis and transformation','Editing for spelling and grammar','Grammar and vocabulary cloze','Comprehension open-ended questions','Situational writing','Continuous writing'],
+    'S1-S4':['Comprehension: inference and language use','Summary writing','Editing','Situational writing (email, report, speech)','Continuous writing (narrative, expository, argumentative)','Visual text comprehension'],
+    'JC1-JC2':['General Paper: argumentative essay','General Paper: comprehension and application question','General Paper: summary'],
+  },
+  Chinese: {
+    'P1-P2':['汉语拼音','识字与写字','词语','句子','看图说话'],
+    'P3-P4':['词语与语文应用','阅读理解','标点符号'],
+    'P5-P6':['词语与成语','语文应用','阅读理解'],
+    'S1-S2':['词语与成语','阅读理解','实用文（电邮）'],
+    'S3-S4':['阅读理解','实用文（电邮、书信）','成语与语文应用'],
+    'JC1-JC2':['阅读理解','综合填空'],
+  },
+  // Higher Chinese is offered from P5 (no composition topics, same as Chinese)
+  'Higher Chinese': {
+    'P5-P6':['词语与成语（较深）','语文应用','综合填空','阅读理解（推断与评价）'],
+    'S1-S2':['词语与成语','综合填空','阅读理解（记叙文）','文言文阅读（浅易）','实用文（电邮）'],
+    'S3-S4':['阅读理解（记叙文、议论文）','文言文阅读','成语与语文应用','综合填空','实用文（电邮、书信）'],
+    'JC1-JC2':['阅读理解','文言文','综合填空'],
+  },
+};
+const SYL = {};
+for (const [subj, ranges] of Object.entries(SYL_SRC)){ SYL[subj] = {}; for (const [r, topics] of Object.entries(ranges)) for (const lv of expandLv(r)) SYL[subj][lv] = topics; }
+const STAGE_START = { P1:1, S1:1, JC1:1 };
+// Topics this level is learning now, plus the level before (for revision)
+function topicsFor(level, subject){
+  const now = SYL[subject]?.[level];
+  if (!now) return null;
+  const i = ALL_LEVELS.indexOf(level);
+  const prev = !STAGE_START[level] && i > 0 ? (SYL[subject]?.[ALL_LEVELS[i - 1]] || []) : [];
+  return { now, before: prev.filter(t => !now.includes(t)) };
+}
+const notTaught = () => S.subjects.filter(s => !topicsFor(S.level, s));
+
+// Which levels each example question suits
+const BANK_LEVELS = { 'Subject-verb agreement':'P3-P6', '词语':'P2-P6', 'Percentage':'P5-P6', 'Fractions':'P5-P6', 'Heat':'P4-P6', 'Plants':'P4-P6',
+  'Editing':'S1-S4', '成语':'S1-S4', 'Quadratic equations':'S2-S4', 'Cells':'S1-S2', 'Founding of Singapore':'S1-S2', 'Romeo and Juliet':'S3-S4',
+  'Relief rainfall':'S3-S4', 'Units':'S3-S4', 'Mole concept':'S3-S4', 'Enzymes':'S3-S4', 'Differentiation':'JC1-JC2', 'Integration by parts':'JC1-JC2',
+  'Projectiles':'JC1-JC2', 'pH':'JC1-JC2', 'Respiration':'JC2', 'General Paper':'JC1-JC2', 'Addition':'P1-P2', 'Past tense':'P1-P2', 'Area and perimeter':'P3-P4',
+  '成语（较深）':'P5-P6', '文言文':'S1-JC2' };
+BANK.push(
+  {tier:'P', type:'concept', subject:'Higher Chinese', topic:'成语（较深）', q:'"胸有成竹"是什么意思？请用它造一个句子。', mine:'心里很紧张', correct:'做事之前已经有完整的计划，很有把握'},
+  {tier:'S', type:'memory', subject:'Higher Chinese', topic:'文言文', q:'"学而时习之，不亦说乎"中的"说"是什么意思？', mine:'说话', correct:'同"悦"，高兴'},
+);
+BANK.push(
+  {tier:'P', type:'careless', subject:'Math', topic:'Addition', q:'What is 38 + 25?', mine:'53', correct:'63'},
+  {tier:'P', type:'memory', subject:'English', topic:'Past tense', q:'Fill in the blank:\nYesterday, I ___ (go) to the park with my sister.', mine:'go', correct:'went'},
+  {tier:'P', type:'concept', subject:'Math', topic:'Area and perimeter', q:'A rectangle is 8 cm long and 5 cm wide. What is its perimeter?', mine:'40 cm', correct:'26 cm'},
+);
+BANK.forEach(q => { q.lv = BANK_LEVELS[q.topic] ? expandLv(BANK_LEVELS[q.topic]) : []; });
+
+const TABS = [['dashboard','Dashboard'],['notes','My notes'],['revise','Revise'],['mistakes','Mistakes'],['insights','Insights']];
+const TAB_IDS = TABS.map(t => t[0]);
+
+const blankLog = () => ({ files:[], subject: S.subjects[0] || '', topic:'', q:'', mine:'', correct:'', type:'', busy:false, msg:'', err:{} });
+const S = {
+  view:'login', name:'', email:'', animal:'fox', petName:'',
+  hp:100, hpDate:'', studyDays:[], streak:0, best:0, studiedToday:false, week:[false,false,false,false,false,false], saveErr:'',
+  stats:{reviewed:0, good:0, misses:{}}, exampleData:false,
+  level:'', subjects:[], subjTouched:false, age:'', editProfile:false, prevProfile:null,
+  mistakes:[], notes:[], seen:new Set(),
+  logOpen:false, logDraft:null, logGain:{ date:'', n:0 }, mFilter:{subject:'', type:''}, confirmDel:null,
+  noteAsk:{subject:'', text:'', busy:false, preview:'', err:''}, manual:null, quizSubject:'', quizTopic:'',
+  changing:false, prevPet:null, flash:'', showPw:false, errors:{},
+  sample:null, sampleImages:false, sampleMax:1, aiState:'checking', aiHelp:false,
+};
+let R = null; // active revise session
+
+const animal = () => ANIMALS.find(a => a.id === S.animal) || ANIMALS[0];
+const petName = () => S.petName || animal().name;
+/* Real calendar days (student's own timezone) */
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dateAt = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const daysBetween = (a, b) => Math.round((dateAt(b) - dateAt(a)) / DAY);
+const shiftDay = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const health = () => Math.min(100, Math.max(0, Math.round(S.hp)));
+const setHealth = h => { S.hp = Math.min(100, Math.max(0, h)); S.hpDate = localDate(); }; // any change = activity today
+// Streak and the 7-day row come from the days you actually finished a session
+function refreshDerived(){
+  const set = new Set(S.studyDays), now = new Date();
+  S.studiedToday = set.has(localDate(now));
+  S.week = [6, 5, 4, 3, 2, 1].map(k => set.has(localDate(shiftDay(now, -k))));
+  let d = S.studiedToday ? now : shiftDay(now, -1), n = 0;
+  while (set.has(localDate(d))){ n++; d = shiftDay(d, -1); }
+  S.streak = n;
+}
+// Lose 34 health for every full day with no studying since the last activity
+function applyDecay(){
+  const today = localDate();
+  if (!S.hpDate){ S.hpDate = today; return; }
+  const missed = daysBetween(S.hpDate, today) - 1;
+  if (missed > 0){ S.hp = Math.max(0, S.hp - DAILY_LOSS * missed); S.hpDate = localDate(shiftDay(new Date(), -1)); }
+}
+
+/* Supabase: real logins, and one private row of saved progress per user */
+const store = { ok:false, sb:null, user:null, owner:false, ownerEmail:'', last:'', timer:null, chain:Promise.resolve(), cfgErr:'' };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let pendingPw = '';
+const storeReady = (async () => {
+  try {
+    let cfg = null;
+    try { const r = await fetch('/api/config', { cache:'no-store' }); if (r.ok) cfg = await r.json(); } catch {}
+    if (!cfg?.url || !cfg?.anonKey || !window.supabase){
+      store.cfgErr = 'The app is missing its Supabase settings. Add SUPABASE_URL and SUPABASE_ANON_KEY (in .env locally, or in Vercel), then reload.';
+      return;
+    }
+    store.sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth:{ persistSession:false, detectSessionInUrl:true } });
+    store.ownerEmail = String(cfg.ownerEmail || '').trim().toLowerCase();
+    store.ok = true;
+    store.sb.auth.onAuthStateChange(event => {
+      if (event === 'PASSWORD_RECOVERY'){ S.view = 'newpw'; S.errors = {}; render(); }
+    });
+  } catch { store.cfgErr = "Couldn't connect to Supabase. Check your internet connection and reload."; }
+})();
+const AUTH_MSG = m =>
+  /invalid login/i.test(m) ? "That email and password don't match. Try again." :
+  /not confirmed/i.test(m) ? 'Confirm your email first: open the link we sent you, then log in.' :
+  /already registered|already exists/i.test(m) ? 'An account with this email already exists. Log in instead.' :
+  /rate limit|too many|security purposes/i.test(m) ? 'Too many tries. Wait a minute, then try again.' :
+  /signups? not allowed|disabled/i.test(m) ? 'New accounts are switched off for this app.' :
+  (m || 'Something went wrong. Try again.');
+async function loadSaved(){
+  const { data, error } = await store.sb.from('ledgers').select('data').eq('user_id', store.user.id).maybeSingle();
+  if (error) throw error;
+  return data?.data || null;
+}
+const saveRow = json => store.sb.from('ledgers').upsert({ user_id: store.user.id, data: JSON.parse(json), updated_at: new Date().toISOString() });
+
+function snapshot(){
+  return { v:1,
+    profile:{ name:S.name, level:S.level, subjects:S.subjects, age:S.age, animal:S.animal, petName:S.petName },
+    hp:S.hp, hpDate:S.hpDate, studyDays:S.studyDays.slice(-2100), best:S.best, stats:S.stats, logGain:S.logGain,
+    seen:[...S.seen].slice(-60),
+    mistakes:S.mistakes.slice(0, 300).map(({ blob, img, ...m }) => ({ ...m, hadPhoto: !!(m.hadPhoto || img) })),
+    notes:S.notes.slice(0, 200) };
+}
+function applySaved(d){
+  Object.assign(S, d.profile || {});
+  S.hp = d.hp ?? 100; S.hpDate = d.hpDate || ''; S.studyDays = d.studyDays || []; S.best = d.best || 0;
+  S.stats = d.stats || { reviewed:0, good:0, misses:{} }; S.logGain = d.logGain || { date:'', n:0 };
+  S.seen = new Set(d.seen || []); S.mistakes = d.mistakes || []; S.notes = d.notes || [];
+  S.exampleData = S.mistakes.some(m => m.example);
+}
+function persist(){
+  if (!store.ok || !store.user || !TAB_IDS.includes(S.view)) return;
+  clearTimeout(store.timer);
+  store.timer = setTimeout(() => {
+    const json = JSON.stringify(snapshot());
+    if (json === store.last) return;
+    store.chain = store.chain.then(async () => {
+      const { error } = await saveRow(json);
+      if (error){ S.saveErr = "Couldn't save your latest changes. They'll be saved with your next change."; render(); }
+      else { store.last = json; if (S.saveErr){ S.saveErr = ''; render(); } }
+    });
+  }, 800);
+}
+const stateFor = h => STATES.find(s => h >= s.min);
+const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const ago = t => { const d = Math.round((Date.now() - t) / DAY); return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`; };
+const typeChip = k => TYPES[k] ? `<span class="tchip" style="--c:var(--t-${k})">${TYPES[k].label}</span>` : '<span class="chip">Reason not set</span>';
+function strength(pw){
+  let s = 0;
+  if (pw.length >= 8) s++; if (pw.length >= 12) s++;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) s++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) s++;
+  return pw ? Math.max(1, s) : 0;
+}
+
+/* ================= Render switch ================= */
+function render(){
+  const signedIn = TAB_IDS.includes(S.view);
+  $('#auth').hidden = signedIn;
+  $('#shell').hidden = !signedIn;
+  if (signedIn){ refreshDerived(); renderShell(); persist(); } else renderAuth();
+}
+
+/* ================= Signed out ================= */
+function tabsAuth(active){
+  return `<div class="tabs" role="tablist" aria-label="Account">
+    <button type="button" role="tab" aria-selected="${active === 'login'}" data-go="login">Log in</button>
+    <button type="button" role="tab" aria-selected="${active === 'signup'}" data-go="signup">Create account</button></div>`;
+}
+function pwField(id, label, auto){
+  return `<div class="field"><label for="${id}">${label}</label>
+    <div class="input-row"><input id="${id}" type="${S.showPw ? 'text' : 'password'}" autocomplete="${auto}" ${S.errors[id] ? 'aria-invalid="true"' : ''} style="padding-right:64px">
+      <button type="button" class="peek" data-act="peek" aria-label="${S.showPw ? 'Hide' : 'Show'} password">${S.showPw ? 'Hide' : 'Show'}</button></div>
+    ${id === 'su-pw' ? '<div class="meter" id="meter" data-s="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div><p class="hint" id="pw-hint">At least 8 characters.</p>' : ''}
+    <p class="err">${esc(S.errors[id] || '')}</p></div>`;
+}
+function emailField(id){
+  return `<div class="field"><label for="${id}">Email</label>
+    <input id="${id}" type="email" autocomplete="email" value="${esc(S.email)}" ${S.errors[id] ? 'aria-invalid="true"' : ''}>
+    <p class="err">${esc(S.errors[id] || '')}</p></div>`;
+}
+const PROTO = `<p class="note">Your password is handled by Supabase and is never stored as plain text.</p>`;
+function animalGrid(){
+  return `<div class="animals" role="group" aria-label="Animals">${ANIMALS.map(x => `
+    <button type="button" class="animal${x.locked ? ' locked' : ''}" data-animal="${x.id}" aria-pressed="${x.id === S.animal}" ${x.locked ? 'aria-disabled="true"' : ''}>
+      ${x.locked ? '<span class="lock">LOCKED</span>' : ''}<span class="em" aria-hidden="true">${x.em}</span><b>${x.name}</b><small>${esc(x.trait)}</small></button>`).join('')}</div>`;
+}
+
+function renderAuth(){
+  const c = $('#card');
+  const a = animal();
+  if (S.view === 'login'){
+    c.innerHTML = `${tabsAuth('login')}
+      <div><h2>Welcome back</h2><p class="hint">Your pet has been waiting for you.</p></div>
+      <form id="f-login" novalidate>${emailField('li-email')}${pwField('li-pw', 'Password', 'current-password')}
+        <div class="row"><span class="hint">You'll need your password each time you open the app.</span>
+          <button type="button" class="link" data-go="forgot">Forgot password?</button></div>
+        <button class="btn" type="submit">Log in</button></form>
+      <p class="hint">New here? <button type="button" class="link" data-go="signup">Create an account and pick a pet</button></p>${PROTO}`;
+  } else if (S.view === 'signup'){
+    c.innerHTML = `${tabsAuth('signup')}
+      <div><p class="steps">Step 1 of 3 · Account</p><h2>Start your ledger</h2></div>
+      <form id="f-signup" novalidate>
+        <div class="field"><label for="su-name">First name</label>
+          <input id="su-name" type="text" autocomplete="given-name" value="${esc(S.name)}" ${S.errors['su-name'] ? 'aria-invalid="true"' : ''}>
+          <p class="err">${esc(S.errors['su-name'] || '')}</p></div>
+        ${emailField('su-email')}${pwField('su-pw', 'Password', 'new-password')}
+        <button class="btn" type="submit">Next: level and subjects</button></form>${PROTO}`;
+  } else if (S.view === 'forgot'){
+    c.innerHTML = `<div><h2>Reset your password</h2><p class="hint">Enter your email and we'll send you a reset link.</p></div>
+      <form id="f-forgot" novalidate><div class="field"><label for="fg-email">Email</label>
+        <input id="fg-email" type="email" autocomplete="email" value="${esc(S.email)}"><p class="err" id="fg-msg"></p></div>
+        <button class="btn" type="submit">Send reset link</button>
+        <button class="btn ghost" type="button" data-go="login">Back to log in</button></form>${PROTO}`;
+  } else if (S.view === 'level'){
+    c.innerHTML = `<div><p class="steps">Step 2 of 3 · Level and subjects</p><h2>What are you studying?</h2>
+        <p class="hint">Questions and notes will match your level and subjects. You can change these later.</p></div>
+      ${levelPicker()}${ageField()}
+      <div class="actions"><button class="btn" type="button" data-act="to-pet">Next: choose your animal</button>
+        <button class="btn ghost" type="button" data-go="signup">Back</button></div>`;
+  } else if (S.view === 'pick'){
+    c.innerHTML = `<div><p class="steps">Step 3 of 3 · Your study pet</p><h2>Choose your animal, ${esc(S.name || 'friend')}</h2>
+        <p class="hint">Your pet eats your studying. Three days without studying and it dies.</p></div>
+      ${animalGrid()}
+      <div class="field"><label for="pet-name">Name your ${esc(a.name.toLowerCase())}</label>
+        <input id="pet-name" type="text" maxlength="20" placeholder="${esc(a.name)}" value="${esc(S.petName)}"></div>
+      <div class="actions"><button class="btn" type="button" data-act="adopt">Adopt ${esc(petName())}</button>
+        <button class="btn ghost" type="button" data-go="level">Back</button></div>`;
+  }
+  if (S.view === 'checkemail') c.innerHTML = `<div><h2>Check your inbox</h2>
+      <p>We sent a confirmation link to <b>${esc(S.email)}</b>. Open it, then come back here and log in with your new password.</p></div>
+      <button class="btn" type="button" data-go="login">Go to log in</button>`;
+  if (S.view === 'newpw') c.innerHTML = `<div><h2>Choose a new password</h2><p class="hint">At least 8 characters.</p></div>
+      <form id="f-newpw" novalidate>${pwField('np-pw', 'New password', 'new-password')}<button class="btn" type="submit">Save new password</button></form>`;
+  $('#pet').textContent = a.em;
+  $('#bubble').textContent = S.view === 'pick' ? `I'm ${a.name}. ${a.trait}` : 'Hi! Pick me when you sign up.';
+}
+const validAge = v => v === '' || (/^\d+$/.test(v) && +v >= 5 && +v <= 25);
+function ageField(){
+  return `<div class="field" style="max-width:220px"><label for="age">Age (optional)</label>
+    <input id="age" type="number" inputmode="numeric" min="5" max="25" value="${esc(S.age)}" ${S.errors.age ? 'aria-invalid="true"' : ''}>
+    <p class="err">${esc(S.errors.age || '')}</p></div>`;
+}
+function levelPicker(){
+  return `<div class="field" role="group" aria-labelledby="lvl-l"><span class="lbl" id="lvl-l">Level</span>
+      ${LEVEL_GROUPS.map(g => `<div class="lvl-group"><span class="hint">${g.name}</span>
+        <div class="chips">${g.levels.map(l => `<button type="button" class="chip-btn" data-level="${l}" aria-pressed="${S.level === l}">${l}</button>`).join('')}</div></div>`).join('')}
+      <p class="err">${esc(S.errors.level || '')}</p></div>
+    <div class="field" role="group" aria-labelledby="subj-l"><span class="lbl" id="subj-l">Subjects <span class="hint">(${S.subjects.length} selected)</span></span>
+      <div class="chips">${SUBJECTS.map(s => `<button type="button" class="chip-btn" data-subj="${s}" aria-pressed="${S.subjects.includes(s)}">${s}</button>`).join('')}</div>
+      ${S.level && notTaught().length ? `<p class="hint">Not in the ${esc(S.level)} MOE syllabus: ${esc(notTaught().join(', '))}. You can keep them, but questions will be basic.</p>` : ''}
+      <p class="err">${esc(S.errors.subjects || '')}</p></div>`;
+}
+
+/* ================= Signed in ================= */
+function renderShell(){
+  const a = animal(), h = health(), st = stateFor(h);
+  const ownCount = S.mistakes.length;
+  $('#topnav').innerHTML = TABS.map(([id, label]) =>
+    `<button type="button" class="tab" data-tab="${id}" ${S.view === id ? 'aria-current="page"' : ''}>${label}${id === 'mistakes' && ownCount ? `<span class="count">${ownCount}</span>` : ''}</button>`).join('');
+  $('#petchip').innerHTML = `<span class="pet ${st.key}" aria-hidden="true">${a.em}</span><span style="color:${st.color}">${h}/100</span>`;
+  $('#petchip').setAttribute('aria-label', `${petName()}: ${h} of 100 health. Change pet.`);
+  $('#petchip').title = 'Change animal or name';
+  const view = { dashboard:viewDashboard, notes:viewNotes, revise:viewRevise, mistakes:viewMistakes, insights:viewInsights }[S.view];
+  $('#app').innerHTML = (S.saveErr ? `<p class="banner" role="alert">${esc(S.saveErr)}</p>` : '')
+    + (S.flash ? `<p class="flash" role="status">${esc(S.flash)}</p>` : '') + view()
+    + (S.view === 'dashboard' ? `<p class="hint" style="text-align:center">${store.user ? 'Your progress is saved to your account.' : ''}</p>` : '');
+  S.flash = '';
+}
+function go(tab){
+  S.view = tab;
+  try { if (location.hash !== '#' + tab) location.hash = tab; } catch {}
+  render();
+  window.scrollTo({ top:0 });
+}
+
+function petBox(){
+  const a = animal(), nm = petName(), h = health(), st = stateFor(h);
+  return `<div class="pet-box">
+    <button type="button" class="petbtn" data-act="change-pet" aria-label="Change animal or name" title="Change animal or name"><span class="pet ${st.key}" aria-hidden="true">${a.em}</span></button>
+    <div class="hp-box">
+      <span class="hint">${esc(nm)}${nm !== a.name ? ` · ${a.name}` : ''}</span>
+      <b>${h}<small>/100 health</small></b>
+      <div class="hp" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${h}" aria-label="${esc(nm)}'s health"><i style="width:${h}%; background:${st.color}"></i></div>
+      <span class="state" style="color:${st.color}">${st.label}</span>
+      ${S.changing ? '<span class="hint">Choosing a new pet below…</span>' : '<button type="button" class="btn ghost sm" data-act="change-pet">Change animal or name</button>'}
+    </div></div>`;
+}
+function tips(){
+  const nm = petName(), h = health(), t = [];
+  const counts = errorCounts(); const top = topError(counts);
+  if (h === 0) t.push(`${nm} has died. Finish a 20-card rescue session within 24 hours to bring them back.`);
+  else if (h < 40) t.push(`${nm} is ${stateFor(h).label.toLowerCase()}. One review session today takes them to ${Math.min(100, h + 10)} health.`);
+  if (!S.studiedToday && h > 0) t.push(S.streak ? `Do a review session today to keep your ${S.streak}-day streak.` : 'Finish one review session today to start a streak.');
+  if (top) t.push(`${TYPES[top].label} is your most common error. ${TYPES[top].fix}`);
+  const acc = S.stats.reviewed ? Math.round(S.stats.good / S.stats.reviewed * 100) : null;
+  if (acc !== null && S.stats.reviewed >= 5 && acc < 70) t.push(`You rate ${acc}% of cards Good or Easy. Work each one on paper and upload a photo so Claude can show you where it went wrong.`);
+  if (S.studiedToday) t.push('You studied today. Come back tomorrow to grow your streak.');
+  if (!t.length) t.push('Log the questions you get wrong on your next test so there is something to review.');
+  return t.slice(0, 3);
+}
+
+/* ---------- Dashboard ---------- */
+function viewDashboard(){
+  const h = health(), nm = petName();
+  const days = [...S.week, S.studiedToday];
+  const letters = days.map((_, i) => new Date(Date.now() - (6 - i) * DAY).toLocaleDateString(undefined, { weekday:'narrow' }));
+  const studied = days.filter(Boolean).length;
+  return `<section class="panel hero">
+      <div class="dash-head">
+        <div><h1>Hi ${esc(S.name || 'there')}</h1>
+          <p class="hint">${esc(S.level)}${S.age ? ` · ${esc(S.age)} years old` : ''} · ${esc(S.subjects.join(', '))}
+            ${S.editProfile ? '' : '<button type="button" class="link" data-act="edit-profile">Change level, age or subjects</button>'}</p></div>
+      </div>
+      ${S.editProfile ? `<div class="panel">
+          <div><h2>Your level, age and subjects</h2><p class="hint">Questions and notes will match what you choose here.</p></div>
+          ${levelPicker()}${ageField()}
+          <div class="actions"><button class="btn" type="button" data-act="save-profile">Save</button><button class="btn ghost" type="button" data-act="cancel-profile">Cancel</button></div>
+        </div>` : ''}
+      ${S.changing ? `<div class="panel" id="pet-picker">
+          <div class="head-row"><div><h2>Change your pet</h2><p class="hint">Pick a new animal or rename yours. Health (${h}/100) and your streak stay the same.</p></div></div>
+          ${animalGrid()}
+          <div class="field"><label for="pet-name">Pet name</label><input id="pet-name" type="text" maxlength="20" placeholder="${esc(animal().name)}" value="${esc(S.petName)}"></div>
+          <div class="actions"><button class="btn" type="button" data-act="save-pet">Save changes</button><button class="btn ghost" type="button" data-act="cancel-change">Cancel</button></div>
+        </div>` : ''}
+      <div class="streak-row">
+        <div class="big-streak"><span class="streak-n">${S.streak}</span><div><b>day streak</b><small>Best ${S.best} · Penguin unlocks at 14 (${Math.min(S.streak, 14)}/14)</small></div></div>
+        <div><div class="week" aria-label="Studied on ${studied} of the last 7 days">
+          ${days.map((on, i) => `<span class="${on ? 'on' : ''}${i === 6 ? ' today' : ''}" title="${on ? 'Studied' : 'No studying'}">${letters[i]}</span>`).join('')}</div>
+          <p class="hint" style="margin-top:6px">${studied} of the last 7 days</p></div>
+        ${petBox()}
+      </div>
+      ${h === 0 ? `<p class="banner">${esc(nm)} has died. Finish a 20-card rescue session within 24 hours to bring them back.</p>`
+        : `<p class="hint">${S.studiedToday ? 'You studied today. Come back tomorrow to keep your streak.' : S.streak ? "Do a review session today or you'll lose your streak." : 'Finish a review session to start a streak.'} With no studying, ${esc(nm)} dies in ${Math.ceil(h / DAILY_LOSS)} day${Math.ceil(h / DAILY_LOSS) === 1 ? '' : 's'}.</p>`}
+      <div class="actions">
+        ${h === 0 ? '<button class="btn" type="button" data-act="start-rescue">Start rescue session</button>' : '<button class="btn" type="button" data-act="start-review">Start a review session</button>'}
+        <button class="btn ghost" type="button" data-act="go-log">Log a mistake</button>
+      </div>
+      ${store.owner || S.forceOwner ? `<div class="panel tt">
+        <div><h3>Test tools <span class="chip">Only you see this</span></h3>
+          <p class="hint">You're the app owner, so you can set the streak and pet health for this profile (${esc(S.email || 'no email')}). Type a number, then click Apply.</p></div>
+        <div class="filters">
+          <div class="field"><label for="tt-streak">Streak (days)</label><input id="tt-streak" type="number" inputmode="numeric" min="0" max="2000" value="${S.streak}"></div>
+          <div class="field"><label for="tt-hp">Pet health</label><input id="tt-hp" type="number" inputmode="numeric" min="0" max="100" value="${health()}"></div>
+        </div>
+        <div class="actions"><button class="btn" type="button" data-act="tt-apply">Apply</button></div>
+      </div>` : ''}
+    </section>
+    <div class="grid2">
+      <section class="panel"><h2>How to improve</h2><ul class="tips">${tips().map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+        <button type="button" class="link" data-tab="insights" style="align-self:flex-start">See all insights</button></section>
+      <section class="panel"><h2>How ${esc(nm)} stays alive</h2>
+        <ul class="rules">
+          <li><span class="k">+10</span><span>Each review session (5 cards)</span></li>
+          <li><span class="k">+5</span><span>Each mistake you log (up to +15 a day)</span></li>
+          <li><span class="k">−${DAILY_LOSS}/day</span><span>Any day with no studying</span></li>
+          <li><span class="k">3 days</span><span>With no studying, ${esc(nm)} dies. You get 24 hours to revive them with a 20-card rescue session.</span></li>
+          <li><span class="k">Streak</span><span>Goes up once for each day you finish a session. Missing a day resets it to 0.</span></li>
+        </ul></section>
+    </div>
+`;
+}
+
+/* ---------- My notes ---------- */
+const NOTE_HEADINGS = ['In simple words','Step by step','Example','Common mistake to avoid'];
+function noteBody(text){
+  return text.split('\n').map(l => NOTE_HEADINGS.includes(l.trim().replace(/:$/, '')) ? `<h4>${esc(l.trim().replace(/:$/, ''))}</h4>` : esc(l)).join('\n').replace(/<\/h4>\n/g, '</h4>');
+}
+function viewNotes(){
+  const n = S.noteAsk;
+  const subjOpts = sel => S.subjects.map(s => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  return `<section class="panel">
+      <div class="head-row"><div><h1>My notes</h1><p class="hint">Notes for the things you don't understand yet. Ask Claude to explain a topic simply, or write your own.</p></div>
+        <button class="btn ghost" type="button" data-act="new-note">Write my own note</button></div>
+      ${S.manual ? `<div class="preview" style="display:flex; flex-direction:column; gap:12px">
+          <div class="field"><label for="mn-title">Title</label><input id="mn-title" type="text" maxlength="80" value="${esc(S.manual.title)}"></div>
+          <div class="field"><label for="mn-subject">Subject</label><select id="mn-subject">${subjOpts(S.manual.subject)}</select></div>
+          <div class="field"><label for="mn-body">Note</label><textarea id="mn-body" rows="6">${esc(S.manual.body)}</textarea></div>
+          ${S.manual.err ? `<p class="err">${esc(S.manual.err)}</p>` : ''}
+          <div class="actions"><button class="btn" type="button" data-act="save-manual">Save note</button><button class="btn ghost" type="button" data-act="cancel-manual">Cancel</button></div>
+        </div>` : ''}
+    </section>
+    <section class="panel">
+      <h2>What don't you understand?</h2>
+      <div class="filters">
+        <div class="field" style="max-width:220px"><label for="na-subject">Subject</label><select id="na-subject">${subjOpts(n.subject || S.subjects[0])}</select></div>
+      </div>
+      <div class="field"><label for="na-text">Describe it in your own words</label>
+        <textarea id="na-text" rows="3" placeholder="e.g. Why do we flip the sign when we divide an inequality by a negative number?">${esc(n.text)}</textarea></div>
+      ${S.sample
+        ? `<div class="actions"><button class="btn" type="button" data-act="make-note" ${n.busy ? 'disabled' : ''}>${n.busy ? 'Claude is writing…' : 'Make a note with Claude'}</button></div>`
+        : aiNotice()}
+      ${n.err ? `<p class="err">${esc(n.err)}</p>` : ''}
+      ${n.preview || n.busy ? `<div class="preview"><div class="nbody" id="note-preview">${n.preview ? noteBody(n.preview) : 'Thinking…'}</div></div>
+        ${!n.busy && n.preview ? `<div class="actions"><button class="btn" type="button" data-act="save-ai-note">Save to my notes</button><button class="btn ghost" type="button" data-act="discard-ai-note">Discard</button></div>` : ''}` : ''}
+    </section>
+    <section class="panel">
+      <h2>Saved notes <span class="hint">(${S.notes.length})</span></h2>
+      ${S.notes.length ? `<div class="list">${S.notes.map(nt => `
+        <details class="mcard ncard"><summary>
+            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.ai ? '<span class="chip">By Claude</span>' : ''} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
+            <b>${esc(nt.title)}</b></summary>
+          <div class="nbody">${noteBody(nt.body)}</div>
+          <div class="actions">${S.confirmDel === nt.id
+            ? `<span class="hint">Delete this note?</span><button class="btn danger sm" type="button" data-act="del-note" data-id="${nt.id}">Delete</button><button class="btn ghost sm" type="button" data-act="cancel-del">Cancel</button>`
+            : `<button class="btn ghost sm" type="button" data-act="ask-del" data-id="${nt.id}">Delete</button>`}</div>
+        </details>`).join('')}</div>`
+      : `<div class="empty"><p><b>No notes yet.</b></p><p class="hint">Ask Claude to explain something above, or tap "Make a note" on any mistake.</p></div>`}
+    </section>`;
+}
+async function makeNote(){
+  const n = S.noteAsk;
+  n.subject = n.subject || S.subjects[0];
+  if (!n.text.trim()){ n.err = 'Describe what you don\'t understand first.'; render(); return; }
+  n.err = ''; n.busy = true; n.preview = ''; render();
+  const prompt = `You are a patient tutor for a Singapore ${S.level} student${S.age ? ` (age ${S.age})` : ''}. In ${n.subject}, the student doesn't understand this:
+"${n.text.trim().slice(0, 1500)}"
+
+Write a short study note they can keep, in simple words for a ${S.level} student, following the Singapore MOE syllabus.
+Only use methods and terms taught by ${S.level} (for example, use model drawing rather than algebra for primary students before P6).${topicsFor(S.level, n.subject) ? ` ${n.subject} topics taught in ${S.level}: ${topicsFor(S.level, n.subject).now.join('; ')}.` : ''}
+Use exactly these four headings, each on its own line with nothing else on that line:
+In simple words
+Step by step
+Example
+Common mistake to avoid
+
+Under 220 words. Plain text only: no markdown, no # or * symbols, no bold. ${/Chinese/.test(n.subject) ? 'Write the note in Chinese, with English in brackets for hard words.' : ''}`;
+  try {
+    const r = await S.sample(prompt, { cache:false, onText: ({ text }) => {
+      n.preview = text; const el = document.getElementById('note-preview'); if (el) el.innerHTML = noteBody(text);
+    }});
+    n.preview = r.text;
+  } catch (e){
+    if (AI_OFF.includes(e?.code)) aiOff(e.code);
+    n.preview = e?.text || '';
+    n.err = e?.code === 'rate_limited' ? "Claude is busy or you've hit a usage limit. Try again in a bit." : e?.code === 'cancelled' ? '' : "Claude couldn't write the note this time. Try again.";
+  }
+  n.busy = false;
+  if (S.view === 'notes') render();
+}
+
+/* ---------- Revise ---------- */
+function viewRevise(){
+  if (R) return `<section class="panel">${renderReview()}</section>`;
+  const h = health(), waiting = S.mistakes.length;
+  const qs = S.quizSubject || S.subjects[0];
+  return `<section class="panel">
+      <div><h1>Revise</h1><p class="hint">Answer on paper, upload a photo of your work, and Claude checks it. ${waiting ? `${waiting} of your mistakes come first.` : ''}</p></div>
+      ${h === 0 ? `<p class="banner">${esc(petName())} has died. Only a rescue session (20 cards) can bring them back.</p>
+        <div class="actions"><button class="btn" type="button" data-act="start-rescue">Start rescue session</button></div>`
+      : `<div class="opt-cards">
+          <div class="opt"><h3>Review session</h3><p class="hint">5 questions: your own mistakes first, then new questions from all your subjects. Feeds ${esc(petName())} +10.</p>
+            <button class="btn" type="button" data-act="start-review">Start review</button></div>
+          <div class="opt"><h3>Subject quiz</h3><p class="hint">5 questions from one subject, or one topic from your ${esc(S.level)} syllabus.</p>
+            <div class="field"><label for="quiz-subject">Subject</label><select id="quiz-subject">${S.subjects.map(s => `<option ${s === qs ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+            ${(() => { const t = topicsFor(S.level, qs); return t
+              ? `<div class="field"><label for="quiz-topic">Topic</label><select id="quiz-topic"><option value="">All ${esc(S.level)} topics</option>
+                  <optgroup label="Taught in ${esc(S.level)}">${t.now.map(x => `<option ${x === S.quizTopic ? 'selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>
+                  ${t.before.length ? `<optgroup label="Revision from the year before">${t.before.map(x => `<option ${x === S.quizTopic ? 'selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>` : ''}</select></div>`
+              : `<p class="hint">${esc(qs)} isn't in the ${esc(S.level)} syllabus, so questions will be basic.</p>`; })()}
+            <button class="btn" type="button" data-act="start-quiz">Start ${esc(S.quizTopic || qs)} quiz</button></div>
+        </div>
+        <p class="hint">Questions follow the Singapore MOE syllabus for ${esc(S.level)}: only topics you've been taught by now.</p>`}
+    </section>`;
+}
+function buildDeck(subject){
+  const tier = tierOf(S.level);
+  const subs = subject ? [subject] : S.subjects;
+  const pick = q => subs.includes(q.subject);
+  // Only questions taught at (or just before) this level
+  let deck = BANK.filter(q => q.lv.includes(S.level) && pick(q));
+  if (!deck.length) deck = BANK.filter(q => q.lv.includes(S.level));
+  if (!deck.length) deck = BANK.filter(q => q.tier === tier && pick(q));
+  deck = deck.sort(() => Math.random() - 0.5);
+  // Your real mistakes always come back; example ones only if they fit your current level
+  const own = S.mistakes.filter(m => pick(m) && (!m.example || m.lv?.includes(S.level))).map(m => ({ ...m, own:true }));
+  return [...own, ...deck.filter(q => !S.seen.has(q.q)), ...deck.filter(q => S.seen.has(q.q))];
+}
+const AI_OFF = ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'];
+function aiOff(code){ S.sample = null; S.aiState = code === 'not_granted' ? 'denied' : 'unavailable'; }
+// What to show instead of a Claude button, and how to fix it
+function aiNotice(){
+  if (S.aiState === 'checking') return '<p class="hint" role="status">Connecting to Claude…</p>';
+  if (S.aiState === 'denied') return `<div class="banner" style="font-weight:400; display:flex; flex-direction:column; gap:8px">
+      <b>Claude is switched off for this page.</b>
+      <span>This happens if you said no to (or closed) the "Allow Claude?" pop-up. Switch it back on to make notes, check your work and get new questions.</span>
+      <div class="actions"><button class="btn sm" type="button" data-act="ai-on">Turn Claude on</button></div>
+      ${S.aiHelp ? '<span class="hint">If nothing opened: use the page\'s menu at the top of the artifact, open <b>Permissions</b>, and switch Claude on. Then reload the page.</span>' : ''}
+    </div>`;
+  return `<div class="banner" style="font-weight:400; display:flex; flex-direction:column; gap:6px">
+      <b>Claude features aren't switched on yet.</b>
+      <span>They need a Claude API key, which can be added later. For now, write your own notes and mark your own work.</span>
+    </div>`;
+}
+async function startReview({ rescue = false, subject = '', topic = '' } = {}){
+  const target = rescue ? 20 : 5;
+  R = { deck: buildDeck(subject), rescue, subject, topic, target, done:0, idx:0, work:'', photo:null, photoErr:'', check:null, good:0, again:0, finished:false, loading:!!S.sample };
+  go('revise');
+  if (!S.sample) return;
+  const session = R;
+  session.ctl = new AbortController();
+  let subs = subject ? [subject] : S.subjects;
+  if (!subject && subs.some(s => topicsFor(S.level, s))) subs = subs.filter(s => topicsFor(S.level, s));
+  const levelName = { P:'primary school', S:'secondary school', JC:'junior college' }[tierOf(S.level)];
+  const recent = [...S.seen].slice(-25);
+  const sylLines = subs.map(s => {
+    const t = topicsFor(S.level, s);
+    if (!t) return `${s}: (not in the ${S.level} syllabus; use only very basic ${S.level}-appropriate content)`;
+    return `${s}: taught in ${S.level}: ${t.now.join('; ')}${t.before.length ? `. Revision from the year before: ${t.before.join('; ')}` : ''}`;
+  }).join('\n');
+  const prompt = `Write ${Math.min(target, 10)} different practice questions for a Singapore ${levelName} student in ${S.level}${S.age ? ` (age ${S.age})` : ''}.
+Follow the current Singapore MOE syllabus. Only test what a ${S.level} student has already been taught. Never use a topic, method or vocabulary from a later level (for example, no algebra for primary students before P6, no calculus before Additional Math).
+${R.topic ? `Every question must be on this topic: ${R.topic} (${subs[0]}).` : `Use only these topics, mostly from the ${S.level} list:\n${sylLines}`}
+Subjects (spread the questions across them): ${subs.join(', ')}.
+Use the question styles of Singapore school exams (PSLE, O-Level or A-Level style as fits the level). Each question must be answerable on paper in 1-3 minutes. Write Chinese and Higher Chinese questions in Chinese, and never set a composition (作文) question. Higher Chinese questions should be harder than Chinese ones at the same level.
+The "topic" field must be one of the listed topics.
+${recent.length ? 'Do not repeat or closely copy any of these:\n- ' + recent.join('\n- ') : ''}
+
+Reply with only a JSON array. Each item:
+{"subject": one of ${JSON.stringify(subs)}, "topic": "max 4 words", "q": "the question, max 60 words", "answer": "short correct answer", "type": "concept" | "method" | "careless" | "misread" | "memory" | "time" (the mistake students most often make on it)}`;
+  try {
+    const items = await S.sample.json(prompt, { modelTier:'quick', cache:false, signal: session.ctl.signal });
+    const fresh = (Array.isArray(items) ? items : [])
+      .filter(x => x && typeof x.q === 'string' && x.q.trim() && typeof x.answer === 'string')
+      .map(x => ({ gen:true, subject: subs.includes(x.subject) ? x.subject : subs[0], topic: String(x.topic || '').slice(0, 40),
+        q: x.q.trim().slice(0, 600), mine:'', correct: x.answer.slice(0, 400), type: TYPES[x.type] ? x.type : 'concept' }));
+    if (fresh.length && R === session) session.deck = [...session.deck.filter(b => b.own), ...fresh, ...session.deck.filter(b => !b.own && !fresh.some(f => f.q === b.q))];
+  } catch (e){ if (AI_OFF.includes(e?.code)) aiOff(e.code); }
+  if (R === session){ session.loading = false; if (S.view === 'revise') render(); }
+}
+const currentQ = () => R.deck[R.idx % R.deck.length];
+const gradesOpen = () => !S.sample || R.check?.state === 'done' || R.check?.state === 'err';
+function renderReview(){
+  const label = R.rescue ? 'Rescue session' : R.subject ? `${R.subject} quiz` : 'Review session';
+  if (R.loading) return `<div><p class="steps">${esc(label)}</p><h2>Getting fresh questions</h2></div>
+      <p class="hint" role="status">Claude is writing new ${esc(S.level)} questions…</p>
+      <div class="actions"><button class="btn ghost" type="button" data-act="use-bank">Use example questions instead</button></div>`;
+  if (R.finished) return `<div><p class="steps">${esc(label)} complete</p><h2>Nice work</h2></div>
+      <p>${R.done} cards done, ${R.good} rated Good or Easy. ${esc(petName())} is at ${health()} health. Streak: ${S.streak} day${S.streak === 1 ? '' : 's'}.</p>
+      <div class="actions"><button class="btn" type="button" data-act="start-review">Do another session</button>
+        <button class="btn ghost" type="button" data-act="review-done">Back to Revise</button></div>`;
+  const q = currentQ();
+  const canCheck = S.sample && (R.work.trim() || (R.photo && S.sampleImages));
+  const drop = R.photo
+    ? `<img src="${R.photo.url}" alt="Your work"><p class="hint">${esc(R.photo.name)}</p>
+       <button class="btn ghost sm" type="button" data-act="remove-photo">Remove</button>${uploadButtons('work')}`
+    : `<p class="big">Show your work</p><p class="hint">Solve it on paper, then take a photo or upload an image or PDF (up to 20 MB). You can also drag it here or paste it.</p>${uploadButtons('work')}`;
+  let fb = '';
+  if (R.check){
+    if (R.check.state === 'busy') fb = `<div class="fb" role="status">Claude is checking your work…</div>`;
+    else if (R.check.state === 'err') fb = `<div class="fb err" role="status">${esc(R.check.text)}</div>`;
+    else fb = `<div class="fb ${R.check.verdict}" role="status"><b class="${R.check.verdict}">${{correct:'Looks right', partly:'Partly right', incorrect:'Not quite'}[R.check.verdict]}</b>
+      <span>${esc(R.check.text)}</span>${R.check.step ? `<span class="hint">Where it went wrong: ${esc(R.check.step)}</span>` : ''}</div>`;
+  }
+  return `<div class="row"><p class="steps">${esc(label)} · card ${R.done + 1} of ${R.target}</p><button type="button" class="link" data-act="end">End session</button></div>
+    <div class="prog" aria-hidden="true"><i style="width:${Math.round(R.done / R.target * 100)}%"></i></div>
+    <div class="qcard"><p class="meta">${esc(q.subject)} · ${esc(q.topic)} <span class="chip">${q.own ? 'Your mistake' : q.gen ? 'New from Claude' : 'Example question'}</span></p>
+      <p class="q">${esc(q.q)}</p>${q.img ? `<img class="qimg" src="${q.img}" alt="Photo of the question you logged">` : ''}</div>
+    <div class="drop" data-drop="work">${drop}</div>
+    ${R.photoErr ? `<p class="err">${esc(R.photoErr)}</p>` : ''}
+    <div class="field"><label for="work-text">Your final answer (optional)</label><textarea id="work-text" rows="2">${esc(R.work)}</textarea></div>
+    ${S.sample ? `<button class="btn" type="button" data-act="check" ${canCheck && R.check?.state !== 'busy' ? '' : 'disabled'}>Check my work with Claude</button>
+      ${R.photo && !S.sampleImages ? '<p class="hint">Claude can only read your typed answer here, not the photo.</p>' : ''}` : ''}
+    ${fb}
+    ${!gradesOpen() ? `<p class="hint">Upload a photo of your work or type your answer, then check it with Claude to continue.</p>`
+      : `${S.sample ? '' : aiNotice() + '<p class="hint">For now, mark your own work honestly.</p>'}
+        <div class="ans">${q.mine ? `<div class="wrong"><h4>You wrote last time</h4><p>${esc(q.mine)}</p></div>` : ''}
+          <div><h4>Tip</h4><p>${esc(TYPES[q.type]?.fix || 'Check each step of your working.')}</p></div></div>
+        <p style="font-weight:700">How well did you know it?</p>
+        <div class="grades" role="group" aria-label="Rate your answer">
+          <button type="button" data-g="0">Again<small>10 min</small></button><button type="button" data-g="1">Hard<small>1d</small></button>
+          <button type="button" data-g="2">Good<small>1d</small></button><button type="button" data-g="3">Easy<small>3d</small></button></div>`}`;
+}
+function grade(g){
+  const q = currentQ();
+  S.seen.add(q.q);
+  R.done++; S.stats.reviewed++;
+  if (g >= 2){ R.good++; S.stats.good++; }
+  else { R.again++; if (q.type) S.stats.misses[q.type] = (S.stats.misses[q.type] || 0) + 1; }
+  if (R.photo) URL.revokeObjectURL(R.photo.url);
+  Object.assign(R, { idx: R.idx + 1, work:'', photo:null, photoErr:'', check:null });
+  if (R.done >= R.target){
+    R.finished = true;
+    const before = health();
+    if (R.rescue) setHealth(S.animal === 'axo' ? 60 : 40);
+    else setHealth(before + (S.animal === 'hedge' ? 20 : 10) + (S.animal === 'turtle' && R.again === 0 ? 5 : 0));
+    const today = localDate();
+    if (!S.studyDays.includes(today)) S.studyDays.push(today);
+    refreshDerived();
+    S.best = Math.max(S.best, S.streak);
+  }
+  render();
+}
+async function checkWork(){
+  const q = currentQ();
+  R.check = { state:'busy' }; render();
+  const imgs = [];
+  if (S.sampleImages && q.blob) imgs.push(q.blob);
+  if (S.sampleImages && R.photo && imgs.length < S.sampleMax) imgs.push(R.photo.blob);
+  const sendPhoto = !!(R.photo && imgs.includes(R.photo.blob)), qPhoto = !!(q.blob && imgs.includes(q.blob));
+  const prompt = `You are checking a Singapore ${S.level} student's work on a study question. Be kind and specific.
+
+Question (${q.subject}, ${q.topic}): ${q.q}
+Correct answer: ${q.correct || '(not given: work it out yourself before judging)'}
+Student's typed final answer: ${R.work.trim() || '(none typed)'}
+${qPhoto ? 'The first image is a photo of the original question.' : ''}
+${sendPhoto ? `The ${qPhoto ? 'second' : 'attached'} image is the student's handwritten working. Read it and judge their method, not just the final answer.` : ''}
+
+Accept any method taught at ${S.level} under the Singapore MOE syllabus (for example, model drawing in primary school). Only hint at methods a ${S.level} student has learnt.
+Never state the correct answer or the final result. If they are wrong, give a hint toward the right method instead.
+
+Reply with only JSON in this shape:
+{"verdict": "correct" | "partly" | "incorrect", "feedback": "one or two sentences to the student, max 40 words", "wrong_step": "the step where it went wrong, max 15 words, or an empty string"}`;
+  try {
+    const r = await S.sample.json(prompt, imgs.length ? { images: imgs } : {});
+    const v = ['correct','partly','incorrect'].includes(r?.verdict) ? r.verdict : 'partly';
+    R.check = { state:'done', verdict:v, text:String(r?.feedback || ''), step:String(r?.wrong_step || '') };
+  } catch (e){
+    const code = e?.code;
+    if (AI_OFF.includes(code)) aiOff(code);
+    R.check = { state:'err', text:
+      AI_OFF.includes(code) ? "Claude isn't available on this page for you. Mark your own work honestly." :
+      code === 'rate_limited' ? "Claude is busy or you've hit a usage limit. Mark your own work for now." :
+      code === 'image_rejected' ? "Claude couldn't read that photo. Mark your own work, or try a clearer photo next time." :
+      "Claude's answer didn't come through. Mark your own work for now." };
+  }
+  if (S.view === 'revise' && R) render();
+}
+
+/* ---------- Mistakes ---------- */
+function typeOptions(sel){
+  return `<option value="" ${!sel ? 'selected' : ''}>Choose a reason…</option>` +
+    TYPE_KEYS.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${TYPES[k].label}: ${TYPES[k].short}</option>`).join('');
+}
+function viewMistakes(){
+  const f = S.mFilter;
+  const list = S.mistakes.filter(m => (!f.subject || m.subject === f.subject) && (!f.type || m.type === f.type || (f.type === 'none' && !m.type)));
+  const hasExamples = S.mistakes.some(m => m.example);
+  return `<section class="panel">
+      <div class="head-row"><div><h1>Mistakes</h1><p class="hint">Every question you got wrong, and why. They come first in your review sessions.</p></div>
+        ${S.logOpen ? '' : '<button class="btn" type="button" data-act="open-log">Upload a mistake</button>'}</div>
+      ${S.logOpen ? renderLog() : ''}
+    </section>
+    <section class="panel">
+      <div class="head-row"><h2>Past mistakes <span class="hint">(${S.mistakes.length})</span></h2>
+        ${hasExamples ? '<button class="link" type="button" data-act="remove-examples">Remove example mistakes</button>' : ''}</div>
+      ${S.mistakes.length ? `<div class="filters">
+          <div class="field"><label for="mf-subject">Subject</label><select id="mf-subject"><option value="">All subjects</option>${S.subjects.map(s => `<option ${f.subject === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+          <div class="field"><label for="mf-type">Why</label><select id="mf-type"><option value="">All reasons</option>${TYPE_KEYS.map(k => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${TYPES[k].label}</option>`).join('')}<option value="none" ${f.type === 'none' ? 'selected' : ''}>Reason not set</option></select></div>
+        </div>
+        <div class="list">${list.length ? list.map(mistakeCard).join('') : '<p class="hint">No mistakes match these filters.</p>'}</div>`
+      : `<div class="empty"><p><b>No mistakes logged yet.</b></p><p class="hint">Got a test or homework back? Take a photo of a question you got wrong.</p>
+          ${S.logOpen ? '' : '<button class="btn" type="button" data-act="open-log">Upload a mistake</button>'}</div>`}
+    </section>`;
+}
+function mistakeCard(m){
+  return `<article class="mcard">
+    <div class="meta">${esc(m.subject)} · ${esc(m.topic)} · ${ago(m.date)} ${typeChip(m.type)} ${m.example ? '<span class="chip">Example</span>' : ''}</div>
+    <p class="q">${esc(m.q)}</p>
+    ${m.img ? `<img class="qimg" src="${m.img}" alt="Photo of this question">` : m.hadPhoto ? '<p class="hint">The photo for this mistake was only kept until you left the page.</p>' : ''}
+    <div class="ans"><div class="wrong"><h4>You wrote</h4><p>${esc(m.mine || '(not recorded)')}</p></div>
+      <div><h4>Tip</h4><p>${esc(m.type ? TYPES[m.type].fix : 'Choose why you got it wrong to get a tip.')}</p></div></div>
+    <div class="field"><label for="mt-${m.id}">Why did you make this mistake?</label><select id="mt-${m.id}" data-mtype="${m.id}">${typeOptions(m.type)}</select></div>
+    <div class="actions">
+      <button class="btn ghost sm" type="button" data-act="note-from" data-id="${m.id}">Make a note</button>
+      ${S.confirmDel === m.id
+        ? `<span class="hint">Delete this mistake?</span><button class="btn danger sm" type="button" data-act="del-mistake" data-id="${m.id}">Delete</button><button class="btn ghost sm" type="button" data-act="cancel-del">Cancel</button>`
+        : `<button class="btn ghost sm" type="button" data-act="ask-del" data-id="${m.id}">Delete</button>`}
+    </div></article>`;
+}
+function renderLog(){
+  const d = S.logDraft;
+  return `<div class="preview" style="display:flex; flex-direction:column; gap:14px">
+    <div class="row"><h2>Upload a mistake</h2><button type="button" class="link" data-act="close-log">Cancel</button></div>
+    <div class="drop" data-drop="log">
+      ${d.files.length
+        ? `<div class="thumbs">${d.files.map((f, i) => `<img src="${f.url}" alt="Page ${i + 1} of your upload">`).join('')}</div>
+           <button type="button" class="link" data-act="clear-log-files">Remove ${d.files.length > 1 ? 'pages' : 'photo'}</button>`
+        : `<p class="big">Add a photo or PDF of the question</p>
+           <p class="hint">Include your answer and the teacher's marking if you can. Up to 20 MB. PDFs use the first 3 pages. You can also drag a file here or paste it.</p>`}
+      ${uploadButtons('log')}
+    </div>
+    ${d.err.file ? `<p class="err">${esc(d.err.file)}</p>` : ''}
+    ${d.files.length && S.sample ? `<button class="btn" type="button" data-act="read-mistake" ${d.busy ? 'disabled' : ''}>${d.busy ? 'Claude is reading it…' : 'Read it with Claude'}</button>` : ''}
+    ${d.msg ? `<p class="hint" role="status">${esc(d.msg)}</p>` : ''}
+    <div class="filters">
+      <div class="field"><label for="log-subject">Subject</label><select id="log-subject">${S.subjects.map(s => `<option ${s === d.subject ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+      <div class="field"><label for="log-topic">Topic (optional)</label><input id="log-topic" type="text" maxlength="60" value="${esc(d.topic)}" placeholder="e.g. Fractions"></div>
+    </div>
+    <div class="field"><label for="log-q">Question</label><textarea id="log-q" rows="3" ${d.err.q ? 'aria-invalid="true"' : ''} placeholder="Type the question, or leave blank if it's in the photo">${esc(d.q)}</textarea>
+      ${d.err.q ? `<p class="err">${esc(d.err.q)}</p>` : ''}</div>
+    <div class="field"><label for="log-mine">What you wrote</label><textarea id="log-mine" rows="2">${esc(d.mine)}</textarea></div>
+    <div class="field"><label for="log-correct">Correct answer (optional, never shown during revision)</label><textarea id="log-correct" rows="2">${esc(d.correct)}</textarea></div>
+    <div class="field"><label for="log-type">Why did you get it wrong?</label><select id="log-type">${typeOptions(d.type)}</select>
+      ${d.type ? `<p class="hint">${esc(TYPES[d.type].why)}</p>` : ''}</div>
+    <div class="actions"><button class="btn" type="button" data-act="save-mistake">Save mistake</button>
+      <button class="btn ghost" type="button" data-act="save-another">Save and upload another</button></div>
+    <p class="note">Prototype: mistakes and notes are kept until you refresh the page.</p>
+  </div>`;
+}
+async function readMistake(){
+  const d = S.logDraft;
+  if (!S.sampleImages){ d.msg = "Claude can't read photos here. Type the details below."; render(); return; }
+  d.busy = true; d.msg = ''; render();
+  const prompt = `These images show a Singapore ${S.level} student's marked test or homework. Find ONE question the student got wrong (the first one if there are several).
+Copy the question, what the student wrote, and the correct answer (from the teacher's correction if visible, otherwise work it out).
+Allowed subjects: ${JSON.stringify(S.subjects)}.
+
+Reply with only JSON:
+{"found": true or false (false if no wrong answer is visible; then copy the first question), "subject": one of the allowed subjects, "topic": "max 4 words", "question": "the full question text", "my_answer": "what the student wrote, or empty string", "correct_answer": "the correct answer", "type": "concept" | "method" | "careless" | "misread" | "memory" | "time"}`;
+  try {
+    const r = await S.sample.json(prompt, { images: d.files.slice(0, S.sampleMax).map(f => f.blob), cache:false });
+    if (S.subjects.includes(r?.subject)) d.subject = r.subject;
+    d.topic = String(r?.topic || d.topic).slice(0, 60);
+    d.q = String(r?.question || d.q);
+    d.mine = String(r?.my_answer || d.mine);
+    d.correct = String(r?.correct_answer || d.correct);
+    if (TYPES[r?.type]) d.type = r.type;
+    d.msg = r?.found === false ? "Claude couldn't spot a marked mistake, so it copied the first question. Check it before saving." : 'Claude filled in the details. Check them, especially the reason, before saving.';
+  } catch (e){
+    if (AI_OFF.includes(e?.code)) aiOff(e.code);
+    d.msg = e?.code === 'image_rejected' ? "Claude couldn't read that image. Try a clearer photo." :
+            e?.code === 'rate_limited' ? "Claude is busy or you've hit a usage limit. Type the details for now." :
+            "Claude couldn't read it this time. Type the details below.";
+  }
+  d.busy = false;
+  if (S.view === 'mistakes') render();
+}
+function saveMistake(another){
+  const d = S.logDraft; d.err = {};
+  if (!d.q.trim() && !d.files.length){ d.err.q = 'Type the question or add a photo of it.'; render(); return; }
+  S.mistakes.unshift({ id:uid(), date:Date.now(), subject: d.subject || S.subjects[0], topic: d.topic.trim() || 'My mistake',
+    q: d.q.trim() || '(The question is in the photo.)', mine: d.mine.trim(), correct: d.correct.trim(), type: d.type,
+    img: d.files[0]?.url || '', blob: d.files[0]?.blob || null });
+  let msg = 'Mistake saved. It comes first in your next review.';
+  const today = localDate();
+  if (S.logGain.date !== today) S.logGain = { date:today, n:0 };
+  if (S.logGain.n < 15){ S.logGain.n += 5; setHealth(health() + 5); msg += ` ${petName()} +5 health.`; }
+  else S.hpDate = today; // logging still counts as studying today for your pet
+  const subj = d.subject;
+  S.logDraft = blankLog(); S.logDraft.subject = subj;
+  S.logOpen = another;
+  S.flash = msg;
+  render();
+}
+/* Uploads: camera, images, PDFs */
+const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.pdf';
+function uploadButtons(p){
+  return `<div class="actions" style="justify-content:center">
+    <label class="btn" for="${p}-cam">Take photo<input id="${p}-cam" class="sr" type="file" accept="image/*" capture="environment"></label>
+    <label class="btn ghost" for="${p}-file">Upload image or PDF<input id="${p}-file" class="sr" type="file" accept="${ACCEPT}"></label></div>`;
+}
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfReady = null;
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); }); }
+// pdf.js runs on the page itself: its worker file is loaded as a plain script
+function loadPdfJs(){ return pdfReady ||= loadScript(PDFJS + 'pdf.min.js').then(() => loadScript(PDFJS + 'pdf.worker.min.js')); }
+async function pdfToImages(file, maxPages){
+  await loadPdfJs();
+  const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const blobs = [];
+  for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++){
+    const page = await doc.getPage(i);
+    const v1 = page.getViewport({ scale:1 });
+    const vp = page.getViewport({ scale: Math.min(2, 1600 / Math.max(v1.width, v1.height)) });
+    const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const b = await new Promise(r => cv.toBlob(r, 'image/png'));
+    if (b) blobs.push(b);
+  }
+  return { blobs, pages: doc.numPages };
+}
+async function readUpload(file, maxPages){
+  if (file.size > 20 * 1024 * 1024) throw new Error('That file is over 20 MB. Try a smaller one.');
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')){
+    let r;
+    try { r = await pdfToImages(file, maxPages); } catch { throw new Error("Couldn't open that PDF. Try taking a photo instead."); }
+    if (!r.blobs.length) throw new Error('That PDF has no pages we could read.');
+    return { items: r.blobs.map(b => ({ blob:b, url:URL.createObjectURL(b) })), name: file.name, note: r.pages > maxPages ? `Using the first ${maxPages} of ${r.pages} pages.` : '' };
+  }
+  if (/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return { items:[{ blob:file, url:URL.createObjectURL(file) }], name: file.name || 'Photo', note:'' };
+  throw new Error("That file isn't a photo or PDF. Use JPG, PNG, WebP or PDF.");
+}
+async function setPhoto(file){
+  if (!file || !R) return;
+  R.photoErr = '';
+  try { const up = await readUpload(file, 1); if (R.photo) URL.revokeObjectURL(R.photo.url); R.photo = { url: up.items[0].url, blob: up.items[0].blob, name: up.name }; R.check = null; }
+  catch (e){ R.photoErr = e.message; }
+  render();
+}
+async function setLogFile(file){
+  if (!file || !S.logDraft) return;
+  const d = S.logDraft; d.err.file = '';
+  try { const up = await readUpload(file, 3); d.files.forEach(f => URL.revokeObjectURL(f.url)); d.files = up.items; d.msg = up.note; }
+  catch (e){ d.err.file = e.message; }
+  render();
+}
+
+/* ---------- Insights ---------- */
+function errorCounts(){
+  const c = Object.fromEntries(TYPE_KEYS.map(k => [k, 0]));
+  S.mistakes.forEach(m => { if (m.type) c[m.type]++; });
+  for (const [k, v] of Object.entries(S.stats.misses)) if (k in c) c[k] += v;
+  return c;
+}
+const topError = c => { const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e && e[1] > 0 ? e[0] : null; };
+function viewInsights(){
+  const c = errorCounts(), top = topError(c), total = Object.values(c).reduce((a, b) => a + b, 0);
+  const max = Math.max(1, ...Object.values(c));
+  const acc = S.stats.reviewed ? Math.round(S.stats.good / S.stats.reviewed * 100) : null;
+  const bySubj = {}; S.mistakes.forEach(m => { bySubj[m.subject] = (bySubj[m.subject] || 0) + 1; });
+  const subjRows = Object.entries(bySubj).sort((a, b) => b[1] - a[1]);
+  const sMax = Math.max(1, ...subjRows.map(r => r[1]));
+  const byTopic = {}; S.mistakes.forEach(m => { const k = m.subject + ' · ' + m.topic; byTopic[k] = (byTopic[k] || 0) + 1; });
+  const topics = Object.entries(byTopic).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  return `<section class="panel">
+      <div><h1>Insights</h1><p class="hint">What kinds of mistakes you make, and why.${S.exampleData ? ' Includes example data until you have your own.' : ''}</p></div>
+      <div class="tiles">
+        <div class="tile"><b>${S.mistakes.length}</b><span>mistakes logged</span></div>
+        <div class="tile"><b>${S.stats.reviewed}</b><span>cards revised</span></div>
+        <div class="tile"><b>${acc === null ? '–' : acc + '%'}</b><span>rated Good or Easy</span></div>
+        <div class="tile"><b>${S.streak}</b><span>day streak</span></div>
+      </div>
+    </section>
+    ${total ? `<section class="panel">
+      <h2>Your most common error</h2>
+      <div class="top-error" style="--c:var(--t-${top})">
+        <h3>${TYPES[top].label}</h3>
+        <p class="hint">${c[top]} of ${total} misses (${Math.round(c[top] / total * 100)}%)</p>
+        <p><b>Why it happens:</b> ${esc(TYPES[top].why)}</p>
+        <p><b>What to do:</b> ${esc(TYPES[top].fix)}</p>
+      </div></section>
+    <section class="panel">
+      <h2>Why you make mistakes</h2><p class="hint">From your logged mistakes and the cards you rated Again or Hard. Tap a row to see why it happens.</p>
+      <div class="bars">${TYPE_KEYS.slice().sort((a, b) => c[b] - c[a]).map(k => `
+        <details><summary class="bar-row"><span>${TYPES[k].label}</span><span class="bar"><i style="width:${c[k] / max * 100}%; background:var(--t-${k})"></i></span><span class="n">${c[k]}</span></summary>
+          <div class="why"><p><b>Why:</b> ${esc(TYPES[k].why)}</p><p><b>Fix:</b> ${esc(TYPES[k].fix)}</p></div></details>`).join('')}</div>
+    </section>` : `<section class="panel"><div class="empty"><p><b>No errors to analyse yet.</b></p><p class="hint">Upload a mistake and choose why you got it wrong, or do a review session.</p>
+      <button class="btn" type="button" data-act="go-log">Upload a mistake</button></div></section>`}
+    ${subjRows.length ? `<div class="grid2">
+      <section class="panel"><h2>Mistakes by subject</h2><div class="bars">${subjRows.map(([s, n]) => `
+        <div class="bar-row"><span>${esc(s)}</span><span class="bar"><i style="width:${n / sMax * 100}%; background:var(--blue)"></i></span><span class="n">${n}</span></div>`).join('')}</div></section>
+      <section class="panel"><h2>Topics to work on</h2><ol class="tips">${topics.map(([t, n]) => `<li>${esc(t)} <span class="hint">(${n})</span></li>`).join('')}</ol>
+        <button class="link" type="button" data-act="go-notes" style="align-self:flex-start">Make notes for these</button></section>
+    </div>` : ''}`;
+}
+
+/* ================= Events ================= */
+async function signIn(mode){ // 'login' or 'signup'
+  await Promise.race([storeReady, wait(8000)]);
+  const back = mode === 'login' ? 'login' : 'signup';
+  if (!store.ok){ S.view = back; S.errors = { [mode === 'login' ? 'li-pw' : 'su-email']: store.cfgErr || "Can't reach the server. Check your internet and reload." }; render(); return; }
+  $('#card').innerHTML = `<div><h2>${mode === 'login' ? 'Logging in…' : 'Creating your account…'}</h2><p class="hint">One moment.</p></div>`;
+  const pw = pendingPw; pendingPw = '';
+  if (mode === 'signup'){
+    const profile = { name:S.name, level:S.level, subjects:S.subjects, age:S.age, animal:S.animal, petName:S.petName };
+    const { data, error } = await store.sb.auth.signUp({ email:S.email, password:pw, options:{ data:{ profile }, emailRedirectTo: location.origin } });
+    if (error){ S.view = 'signup'; S.errors = { 'su-email': AUTH_MSG(error.message) }; render(); return; }
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0){
+      S.view = 'signup'; S.errors = { 'su-email':'An account with this email already exists. Log in instead.' }; render(); return; }
+    if (!data.session){ S.view = 'checkemail'; render(); return; }
+    store.user = data.user;
+  } else {
+    const { data, error } = await store.sb.auth.signInWithPassword({ email:S.email, password:pw });
+    if (error){
+      S.fails = (S.fails || 0) + 1;
+      if (S.fails >= 5){ S.lockUntil = Date.now() + 60000; S.fails = 0; }
+      S.view = 'login'; S.errors = { [/confirm/i.test(error.message) ? 'li-email' : 'li-pw']: AUTH_MSG(error.message) }; render(); return;
+    }
+    S.fails = 0; store.user = data.user;
+  }
+  await enterApp();
+}
+async function enterApp(){
+  let saved = null;
+  try { saved = await loadSaved(); }
+  catch { S.saveErr = "Couldn't load your saved progress. Reload to try again before making changes."; }
+  if (saved) applySaved(saved);
+  else {
+    Object.assign(S, store.user.user_metadata?.profile || {});
+    Object.assign(S, { hp:100, hpDate:localDate(), studyDays:[], best:0, stats:{ reviewed:0, good:0, misses:{} }, mistakes:[], notes:[], exampleData:false });
+  }
+  S.email = store.user.email || S.email;
+  store.owner = !!store.ownerEmail && S.email.toLowerCase() === store.ownerEmail;
+  if (!S.name) S.name = (S.email.split('@')[0] || '').replace(/[^a-zA-Z]/g, ' ').trim().split(' ')[0].replace(/^./, c => c.toUpperCase());
+  if (!S.level) S.level = 'S3';
+  if (!S.subjects || !S.subjects.length) S.subjects = defaultSubjects(S.level);
+  applyDecay();
+  S.logDraft = blankLog();
+  store.last = '';
+  const h = (location.hash || '').slice(1);
+  go(TAB_IDS.includes(h) ? h : 'dashboard');
+}
+
+document.addEventListener('click', e => {
+  const t = e.target;
+  const tab = t.closest('[data-tab]');
+  if (tab){ go(tab.dataset.tab); return; }
+  const gb = t.closest('[data-go]');
+  if (gb){ S.view = gb.dataset.go; S.errors = {}; render(); return; }
+  const lv = t.closest('[data-level]');
+  if (lv){ S.level = lv.dataset.level; delete S.errors.level; if (!S.subjTouched) S.subjects = defaultSubjects(S.level); render(); return; }
+  const sb = t.closest('[data-subj]');
+  if (sb){ const s = sb.dataset.subj; S.subjTouched = true; delete S.errors.subjects;
+    S.subjects = S.subjects.includes(s) ? S.subjects.filter(x => x !== s) : SUBJECTS.filter(x => x === s || S.subjects.includes(x)); render(); return; }
+  const an = t.closest('[data-animal]');
+  if (an){ const x = ANIMALS.find(a => a.id === an.dataset.animal);
+    if (x.locked){ if (!TAB_IDS.includes(S.view)) $('#bubble').textContent = `${x.name}: ${x.trait}`; return; }
+    S.animal = x.id; render(); return; }
+  const g = t.closest('[data-g]');
+  if (g && R){ grade(+g.dataset.g); return; }
+  const btn = t.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act, id = btn.dataset.id;
+  switch (act){
+    case 'peek': {
+      S.showPw = !S.showPw;
+      const inp = btn.closest('.input-row').querySelector('input');
+      inp.type = S.showPw ? 'text' : 'password'; btn.textContent = S.showPw ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', (S.showPw ? 'Hide' : 'Show') + ' password'); break; }
+    case 'to-pet':
+      S.errors = {};
+      if (!S.level) S.errors.level = 'Choose your level.';
+      if (!S.subjects.length) S.errors.subjects = 'Pick at least one subject.';
+      if (!validAge(S.age)) S.errors.age = 'Enter an age from 5 to 25, or leave it blank.';
+      if (!Object.keys(S.errors).length) S.view = 'pick';
+      render(); break;
+    case 'ai-on': turnAiOn(); break;
+    case 'ai-retry': S.aiState = 'checking'; render(); checkAi(); break;
+    case 'tt-apply': {
+      if (!(store.owner || S.forceOwner)) break;
+      const n = Math.max(0, Math.min(2000, parseInt($('#tt-streak').value, 10) || 0));
+      const hp = Math.max(0, Math.min(100, parseInt($('#tt-hp').value, 10) || 0));
+      const now = new Date();
+      // A streak of n = studied on each of the last n days, ending today
+      S.studyDays = Array.from({ length:n }, (_, i) => localDate(shiftDay(now, -(n - 1 - i))));
+      S.best = Math.max(S.best, n);
+      setHealth(hp);
+      S.flash = `Test tools: streak set to ${n} day${n === 1 ? '' : 's'}, health ${hp}.`;
+      render(); break; }
+    case 'edit-profile': S.prevProfile = { level:S.level, subjects:[...S.subjects], age:S.age }; S.editProfile = true; S.subjTouched = false; S.errors = {}; render(); break;
+    case 'cancel-profile': Object.assign(S, S.prevProfile); S.editProfile = false; S.errors = {}; render(); break;
+    case 'save-profile':
+      S.errors = {};
+      if (!S.subjects.length) S.errors.subjects = 'Pick at least one subject.';
+      if (!validAge(S.age)) S.errors.age = 'Enter an age from 5 to 25, or leave it blank.';
+      if (Object.keys(S.errors).length){ render(); break; }
+      S.editProfile = false;
+      if (S.logDraft && !S.subjects.includes(S.logDraft.subject)) S.logDraft.subject = S.subjects[0];
+      S.flash = `Saved. You're now set to ${S.level}${S.age ? `, age ${S.age}` : ''}, with ${S.subjects.length} subject${S.subjects.length === 1 ? '' : 's'}.`;
+      render(); break;
+    case 'adopt': signIn('signup'); break;
+    case 'change-pet':
+      if (!S.changing){ S.prevPet = { animal:S.animal, petName:S.petName }; S.changing = true; }
+      if (S.view !== 'dashboard') go('dashboard'); else render();
+      document.getElementById('pet-picker')?.scrollIntoView({ block:'center', behavior:'smooth' });
+      break;
+    case 'cancel-change': Object.assign(S, S.prevPet); S.changing = false; render(); break;
+    case 'save-pet': S.changing = false; S.flash = `Saved. ${petName()} still has ${health()} health.`; render(); break;
+    case 'logout': lockApp(); break;
+    case 'start-review': startReview(); break;
+    case 'start-quiz': startReview({ subject: S.quizSubject || S.subjects[0], topic: S.quizTopic }); break;
+    case 'start-rescue': startReview({ rescue:true }); break;
+    case 'end': case 'review-done': R?.ctl?.abort(); if (R?.photo) URL.revokeObjectURL(R.photo.url); R = null; go('revise'); break;
+    case 'use-bank': R.ctl?.abort(); R.loading = false; render(); break;
+    case 'remove-photo': URL.revokeObjectURL(R.photo.url); R.photo = null; R.check = null; render(); break;
+    case 'check': checkWork(); break;
+    case 'go-log': S.logOpen = true; go('mistakes'); break;
+    case 'go-notes': go('notes'); break;
+    case 'open-log': S.logOpen = true; render(); break;
+    case 'close-log': S.logOpen = false; render(); break;
+    case 'clear-log-files': S.logDraft.files.forEach(f => URL.revokeObjectURL(f.url)); S.logDraft.files = []; S.logDraft.msg = ''; render(); break;
+    case 'read-mistake': readMistake(); break;
+    case 'save-mistake': saveMistake(false); break;
+    case 'save-another': saveMistake(true); break;
+    case 'ask-del': S.confirmDel = id; render(); break;
+    case 'cancel-del': S.confirmDel = null; render(); break;
+    case 'del-mistake': S.mistakes = S.mistakes.filter(m => m.id !== id); S.confirmDel = null; S.flash = 'Mistake deleted.'; render(); break;
+    case 'del-note': S.notes = S.notes.filter(n => n.id !== id); S.confirmDel = null; S.flash = 'Note deleted.'; render(); break;
+    case 'remove-examples': S.mistakes = S.mistakes.filter(m => !m.example); S.notes = S.notes.filter(n => !n.example); S.exampleData = false; S.flash = 'Example mistakes and notes removed.'; render(); break;
+    case 'note-from': {
+      const m = S.mistakes.find(x => x.id === id);
+      Object.assign(S.noteAsk, { subject: m.subject, text: `Explain how to do this question: ${m.q}`, preview:'', err:'' });
+      go('notes'); document.getElementById('na-text')?.focus(); break; }
+    case 'make-note': makeNote(); break;
+    case 'save-ai-note': {
+      const n = S.noteAsk;
+      S.notes.unshift({ id:uid(), ai:true, date:Date.now(), subject: n.subject || S.subjects[0], title: n.text.trim().replace(/^Explain how to do this question:\s*/, '').slice(0, 70), body: n.preview });
+      Object.assign(n, { text:'', preview:'', err:'' }); S.flash = 'Note saved.'; render(); break; }
+    case 'discard-ai-note': S.noteAsk.preview = ''; render(); break;
+    case 'new-note': S.manual = { title:'', subject:S.subjects[0], body:'', err:'' }; render(); document.getElementById('mn-title')?.focus(); break;
+    case 'cancel-manual': S.manual = null; render(); break;
+    case 'save-manual':
+      if (!S.manual.title.trim() || !S.manual.body.trim()){ S.manual.err = 'Add a title and some text.'; render(); break; }
+      S.notes.unshift({ id:uid(), date:Date.now(), subject:S.manual.subject, title:S.manual.title.trim(), body:S.manual.body.trim() });
+      S.manual = null; S.flash = 'Note saved.'; render(); break;
+  }
+});
+
+document.addEventListener('input', e => {
+  const id = e.target.id, v = e.target.value;
+  if (id === 'su-pw'){
+    const s = strength(v); $('#meter').dataset.s = s;
+    $('#pw-hint').textContent = s ? `${['','Weak','Fair','Good','Strong'][s]} password${v.length < 8 ? '. Needs at least 8 characters.' : '.'}` : 'At least 8 characters.';
+  }
+  if (id === 'su-name') S.name = v.trim();
+  if (id === 'age') S.age = v.trim();
+  if (['su-email','li-email','fg-email'].includes(id)) S.email = v.trim();
+  if (id === 'pet-name'){
+    S.petName = v.trim();
+    const b = document.querySelector('[data-act="adopt"]'); if (b) b.textContent = 'Adopt ' + petName();
+  }
+  const LOG = { 'log-topic':'topic', 'log-q':'q', 'log-mine':'mine', 'log-correct':'correct' };
+  if (LOG[id] && S.logDraft) S.logDraft[LOG[id]] = v;
+  if (id === 'na-text') S.noteAsk.text = v;
+  const MN = { 'mn-title':'title', 'mn-body':'body' };
+  if (MN[id] && S.manual) S.manual[MN[id]] = v;
+  if (id === 'work-text' && R){
+    R.work = v;
+    const b = document.querySelector('[data-act="check"]');
+    if (b && R.check?.state !== 'busy') b.disabled = !(R.work.trim() || (R.photo && S.sampleImages));
+  }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target, id = t.id;
+  if (id === 'work-cam' || id === 'work-file') setPhoto(t.files?.[0]);
+  if (id === 'log-cam' || id === 'log-file') setLogFile(t.files?.[0]);
+  if (id === 'log-subject') S.logDraft.subject = t.value;
+  if (id === 'log-type'){ S.logDraft.type = t.value; render(); document.getElementById('log-type')?.focus(); }
+  if (t.dataset.mtype){ const m = S.mistakes.find(x => x.id === t.dataset.mtype); if (m){ m.type = t.value; render(); document.getElementById('mt-' + m.id)?.focus(); } }
+  if (id === 'mf-subject'){ S.mFilter.subject = t.value; render(); document.getElementById('mf-subject')?.focus(); }
+  if (id === 'mf-type'){ S.mFilter.type = t.value; render(); document.getElementById('mf-type')?.focus(); }
+  if (id === 'quiz-subject'){ S.quizSubject = t.value; S.quizTopic = ''; render(); document.getElementById('quiz-subject')?.focus(); }
+  if (id === 'quiz-topic'){ S.quizTopic = t.value; render(); document.getElementById('quiz-topic')?.focus(); }
+  if (id === 'na-subject') S.noteAsk.subject = t.value;
+  if (id === 'mn-subject' && S.manual) S.manual.subject = t.value;
+});
+
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = e.target.id;
+  S.errors = {};
+  if (id === 'f-login'){
+    if (S.lockUntil && Date.now() < S.lockUntil){
+      S.errors['li-pw'] = `Too many wrong tries. Wait ${Math.ceil((S.lockUntil - Date.now()) / 1000)} seconds, then try again.`; render(); return;
+    }
+    if (!validEmail(S.email)) S.errors['li-email'] = 'Enter an email like name@school.edu.sg.';
+    if (!$('#li-pw').value) S.errors['li-pw'] = 'Enter your password.';
+    if (Object.keys(S.errors).length){ render(); return; }
+    pendingPw = $('#li-pw').value;
+    signIn('login');
+  }
+  if (id === 'f-signup'){
+    if (!S.name) S.errors['su-name'] = 'Tell us what to call you.';
+    if (!validEmail(S.email)) S.errors['su-email'] = 'Enter an email like name@school.edu.sg.';
+    if ($('#su-pw').value.length < 8) S.errors['su-pw'] = 'Use at least 8 characters.';
+    if (Object.keys(S.errors).length){ render(); return; }
+    pendingPw = $('#su-pw').value;
+    S.view = 'level'; render();
+  }
+  if (id === 'f-forgot'){
+    const m = $('#fg-msg');
+    if (!validEmail(S.email)){ m.style.color = 'var(--pen)'; m.textContent = 'Enter the email you signed up with.'; return; }
+    await Promise.race([storeReady, wait(8000)]);
+    if (!store.ok){ m.style.color = 'var(--pen)'; m.textContent = store.cfgErr || "Can't reach the server. Try again."; return; }
+    m.style.color = 'var(--muted)'; m.textContent = 'Sending…';
+    const { error } = await store.sb.auth.resetPasswordForEmail(S.email, { redirectTo: location.origin });
+    m.style.color = error ? 'var(--pen)' : 'var(--ok)';
+    m.textContent = error ? AUTH_MSG(error.message) : "If an account exists for that email, we've sent a reset link. Open it in this browser.";
+  }
+  if (id === 'f-newpw'){
+    const pw = $('#np-pw').value;
+    if (pw.length < 8){ S.errors = { 'np-pw':'Use at least 8 characters.' }; render(); return; }
+    const { error } = await store.sb.auth.updateUser({ password: pw });
+    if (error){ S.errors = { 'np-pw': AUTH_MSG(error.message) }; render(); return; }
+    const { data } = await store.sb.auth.getUser();
+    store.user = data.user; S.flash = 'Password changed.';
+    await enterApp();
+  }
+});
+
+const routeFile = (where, file) => where === 'log' ? setLogFile(file) : setPhoto(file);
+document.addEventListener('dragover', e => { const d = e.target.closest?.('[data-drop]'); if (d){ e.preventDefault(); d.classList.add('over'); } });
+document.addEventListener('dragleave', e => { e.target.closest?.('[data-drop]')?.classList.remove('over'); });
+document.addEventListener('drop', e => { const d = e.target.closest?.('[data-drop]'); if (d){ e.preventDefault(); d.classList.remove('over'); routeFile(d.dataset.drop, e.dataTransfer?.files?.[0]); } });
+document.addEventListener('paste', e => {
+  const where = (S.view === 'mistakes' && S.logOpen) ? 'log' : (S.view === 'revise' && R && !R.finished && !R.loading) ? 'work' : null;
+  if (!where) return;
+  const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/') || i.type === 'application/pdf');
+  if (item){ e.preventDefault(); routeFile(where, item.getAsFile()); }
+});
+document.addEventListener('keydown', e => {
+  if (S.view !== 'revise' || !R || R.finished || R.loading) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+  if (gradesOpen() && /^[1-4]$/.test(e.key)) grade(+e.key - 1);
+});
+window.addEventListener('hashchange', () => {
+  const h = location.hash.slice(1);
+  if (TAB_IDS.includes(S.view) && TAB_IDS.includes(h) && h !== S.view){ S.view = h; render(); }
+});
+
+/* Claude features light up only where this viewer can use them */
+/* Log out: save, then reload so nothing from this profile stays in memory */
+async function lockApp(){
+  if (store.ok && store.user && TAB_IDS.includes(S.view)){
+    clearTimeout(store.timer);
+    const json = JSON.stringify(snapshot());
+    if (json !== store.last){ try { await store.chain; await saveRow(json); } catch {} }
+    try { await store.sb.auth.signOut(); } catch {}
+  }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+  location.reload();
+}
+// Auto-lock after 30 minutes without any clicks or typing
+let lastActive = Date.now();
+['click','keydown','touchstart'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive:true }));
+setInterval(() => { if (TAB_IDS.includes(S.view) && Date.now() - lastActive > 30 * 60 * 1000) lockApp(); }, 60 * 1000);
+
+let sampleRef = null, permsRef = null;
+async function checkAi(){
+  try {
+    const [s, p] = await Promise.all([window.claude?.use?.('sample'), window.claude?.use?.('permissions')]);
+    sampleRef = s || null; permsRef = p || null;
+    const st = p ? await p.state('sample').catch(() => null) : null;
+    if (!s || st === 'unavailable'){ S.sample = null; S.aiState = 'unavailable'; }
+    else if (st === 'denied'){ S.sample = null; S.aiState = 'denied'; }
+    else {
+      const lim = await s.limits().catch(() => null);
+      S.sample = s; S.aiState = 'ready'; S.sampleImages = !!lim?.images; S.sampleMax = lim?.images?.maxCount || 1;
+    }
+  } catch { S.sample = null; S.aiState = 'unavailable'; }
+  render();
+}
+async function turnAiOn(){
+  if (!permsRef){ S.aiHelp = true; render(); return; }
+  try {
+    const r = await permsRef.request(['sample']);
+    if (r?.sample !== 'granted'){ await permsRef.manage(); }
+  } catch { S.aiHelp = true; }
+  await checkAi();
+  if (S.aiState !== 'ready') S.aiHelp = true;
+  render();
+}
+checkAi();
+
+$('#brand-auth').innerHTML = LOGO;
+$('#brand-app').innerHTML = LOGO;
+render();
+</script>
+</body>
+</html>
