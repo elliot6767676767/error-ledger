@@ -1480,7 +1480,7 @@ function grade(g){
   S.seen.add(q.q);
   R.done++; S.stats.reviewed++;
   if (g >= 2){ R.good++; S.stats.good++; }
-  else { R.again++; if (q.type) S.stats.misses[q.type] = (S.stats.misses[q.type] || 0) + 1; }
+  else { R.again++; if (q.type && !q.own){ S.stats.missQ = S.stats.missQ || {}; S.stats.missQ[q.q] = q.type; } } // your own mistakes are already counted
   if (R.photo) URL.revokeObjectURL(R.photo.url);
   Object.assign(R, { idx: R.idx + 1, work:'', photo:null, photoErr:'', check:null, revealed:false });
   if (R.done >= R.target){
@@ -1706,7 +1706,8 @@ async function setLogFile(file){
 function errorCounts(){
   const c = Object.fromEntries(TYPE_KEYS.map(k => [k, 0]));
   S.mistakes.forEach(m => { if (m.type) c[m.type]++; });
-  for (const [k, v] of Object.entries(S.stats.misses)) if (k in c) c[k] += v;
+  // Other review questions you rated Again or Hard: each question counts once, and never twice with a logged mistake
+  for (const [qt, k] of Object.entries(S.stats.missQ || {})) if (k in c && !S.mistakes.some(m => m.q === qt)) c[k]++;
   return c;
 }
 const topError = c => { const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e && e[1] > 0 ? e[0] : null; };
@@ -1737,7 +1738,7 @@ function viewInsights(){
         <p><b>What to do:</b> ${esc(TYPES[top].fix)}</p>
       </div></section>
     <section class="panel">
-      <h2>Why you make mistakes</h2><p class="hint">From your logged mistakes and the cards you rated Again or Hard. Tap a row to see why it happens.</p>
+      <h2>Why you make mistakes</h2><p class="hint">Each question counts once: your logged mistakes, plus other review questions you rated Again or Hard. Tap a row to see why it happens.</p>
       <div class="bars">${TYPE_KEYS.slice().sort((a, b) => c[b] - c[a]).map(k => `
         <details><summary class="bar-row"><span>${TYPES[k].label}</span><span class="bar"><i style="width:${c[k] / max * 100}%; background:var(--t-${k})"></i></span><span class="n">${c[k]}</span></summary>
           <div class="why"><p><b>Why:</b> ${esc(TYPES[k].why)}</p><p><b>Fix:</b> ${esc(TYPES[k].fix)}</p></div></details>`).join('')}</div>
