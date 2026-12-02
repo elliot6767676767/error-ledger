@@ -266,6 +266,12 @@ label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
 .ncard summary{cursor:pointer; list-style:none; display:flex; flex-direction:column; gap:4px}
 .ncard summary::-webkit-details-marker{display:none}
 .ncard summary b{font-family:var(--display); font-size:1.05rem}
+.filechip{display:inline-flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:10px; padding:8px 12px; background:var(--surface); color:var(--ink); text-decoration:none; font-weight:700; font-size:.88rem; max-width:100%; overflow-wrap:anywhere}
+.filechip .pdf{font-family:var(--mono); font-size:.68rem; background:var(--pen); color:#fff; border-radius:4px; padding:2px 5px}
+.thumb{display:block; border-radius:10px; overflow:hidden; border:1px solid var(--line); background:#fff; min-width:80px; min-height:60px}
+.thumb img{display:block; max-height:220px; width:auto}
+.pending{display:flex; flex-direction:column; align-items:center; gap:4px}
+.pending img{max-height:140px; border-radius:8px; border:1px solid var(--line); background:#fff}
 .preview{background:var(--surface-2); border-radius:12px; padding:16px}
 @media (prefers-reduced-motion:reduce){.pet{animation:none!important}}
 </style>
@@ -843,34 +849,109 @@ const NOTE_HEADINGS = ['In simple words','Step by step','Example','Common mistak
 function noteBody(text){
   return text.split('\n').map(l => NOTE_HEADINGS.includes(l.trim().replace(/:$/, '')) ? `<h4>${esc(l.trim().replace(/:$/, ''))}</h4>` : esc(l)).join('\n').replace(/<\/h4>\n/g, '</h4>');
 }
-const blankNote = () => ({ title:'', subject:S.subjects[0] || '', body:'', err:'' });
+const blankNote = () => ({ title:'', subject:S.subjects[0] || '', body:'', err:'', files:[], busy:false });
+const NOTE_FILE_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/pdf)$/;
+const NOTE_MAX_FILES = 5, NOTE_MAX_BYTES = 10 * 1024 * 1024;
+const fileUrls = {}, fileUrlPending = new Set(); // signed links to private files, refreshed each visit
+function addNoteFiles(list){
+  const m = S.manual || (S.manual = blankNote());
+  m.err = '';
+  for (const f of [...(list || [])]){
+    if (!f) continue;
+    const type = f.type || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : '');
+    if (!NOTE_FILE_TYPES.test(type)){ m.err = `"${f.name || 'That file'}" isn't a photo or PDF. Use JPG, PNG, WebP or PDF.`; continue; }
+    if (f.size > NOTE_MAX_BYTES){ m.err = `"${f.name}" is over 10 MB. Try a smaller file.`; continue; }
+    if (m.files.length >= NOTE_MAX_FILES){ m.err = `A note can have up to ${NOTE_MAX_FILES} files.`; break; }
+    m.files.push({ file:f, name: f.name || (type === 'application/pdf' ? 'Notes.pdf' : 'Photo.jpg'), type, size:f.size, url: URL.createObjectURL(f) });
+  }
+  if (S.view === 'notes') render();
+}
+const isPdf = f => f.type === 'application/pdf';
+function filePreview(f, href){
+  return isPdf(f)
+    ? `<a class="filechip" href="${href || '#'}" target="_blank" rel="noopener"${href ? '' : ' aria-disabled="true"'}><span class="pdf">PDF</span>${esc(f.name)}</a>`
+    : `<a class="thumb" href="${href || '#'}" target="_blank" rel="noopener"${href ? '' : ' aria-disabled="true"'}>${href ? `<img src="${href}" alt="${esc(f.name)}">` : '<span class="hint">Loading…</span>'}</a>`;
+}
+// Ask Supabase for short-lived links to the files shown on screen
+async function loadFileUrls(){
+  if (!store.ok || !store.user) return;
+  const want = [...new Set(S.notes.flatMap(n => (n.files || []).map(f => f.path)))].filter(p => p && !fileUrls[p] && !fileUrlPending.has(p));
+  if (!want.length) return;
+  want.forEach(p => fileUrlPending.add(p));
+  try {
+    const { data } = await store.sb.storage.from('notes').createSignedUrls(want, 60 * 60);
+    (data || []).forEach(d => { if (d.signedUrl) fileUrls[d.path] = d.signedUrl; });
+  } catch {}
+  want.forEach(p => fileUrlPending.delete(p));
+  if (S.view === 'notes') render();
+}
+async function saveNote(){
+  const m = S.manual; m.err = '';
+  if (!m.title.trim()){ m.err = 'Add a title.'; render(); return; }
+  if (!m.body.trim() && !m.files.length){ m.err = 'Write something, or add a photo or PDF of your notes.'; render(); return; }
+  const id = uid(), saved = [];
+  if (m.files.length){
+    if (!store.ok || !store.user){ m.err = "Files can't be saved in this view. Log in on the live app."; render(); return; }
+    m.busy = true; render();
+    for (const f of m.files){
+      const ext = isPdf(f) ? 'pdf' : (f.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+      const path = `${store.user.id}/${id}-${saved.length + 1}.${ext}`;
+      const { error } = await store.sb.storage.from('notes').upload(path, f.file, { contentType: f.type, upsert:false });
+      if (error){
+        if (saved.length) await store.sb.storage.from('notes').remove(saved.map(s => s.path)).catch(() => {});
+        m.busy = false; m.err = `Couldn't upload "${f.name}". Check your connection and try again.`; render(); return;
+      }
+      saved.push({ path, name:f.name, type:f.type, size:f.size });
+      fileUrls[path] = f.url; // show the local copy straight away
+    }
+  }
+  S.notes.unshift({ id, date:Date.now(), subject:m.subject, title:m.title.trim(), body:m.body.trim(), files:saved });
+  S.manual = blankNote();
+  S.flash = saved.length ? `Note saved with ${saved.length} file${saved.length === 1 ? '' : 's'}.` : 'Note saved.';
+  render();
+}
+async function deleteNote(id){
+  const n = S.notes.find(x => x.id === id);
+  const paths = (n?.files || []).map(f => f.path).filter(Boolean);
+  if (paths.length && store.ok && store.user){ try { await store.sb.storage.from('notes').remove(paths); } catch {} }
+  S.notes = S.notes.filter(x => x.id !== id); S.confirmDel = null; S.flash = 'Note deleted.'; render();
+}
 function viewNotes(){
   const m = S.manual || (S.manual = blankNote());
+  setTimeout(loadFileUrls, 0);
   const subjOpts = sel => S.subjects.map(s => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
   return `<section class="panel">
-      <div><h1>My notes</h1><p class="hint">Write notes in your own words for the things you don't understand yet.</p></div>
+      <div><h1>My notes</h1><p class="hint">Write notes in your own words, or upload photos or PDFs of notes you've made on paper.</p></div>
       <div class="filters">
         <div class="field"><label for="mn-title">Title</label><input id="mn-title" type="text" maxlength="80" value="${esc(m.title)}" placeholder="e.g. Why the inequality sign flips"></div>
         <div class="field" style="max-width:220px"><label for="mn-subject">Subject</label><select id="mn-subject">${subjOpts(m.subject)}</select></div>
       </div>
-      <div class="field"><label for="mn-body">Note</label>
-        <textarea id="mn-body" rows="7" placeholder="Explain it in your own words. What it means, the steps, an example, and the mistake to avoid.">${esc(m.body)}</textarea></div>
+      <div class="field"><label for="mn-body">Note <span class="hint">(optional if you add a photo or PDF)</span></label>
+        <textarea id="mn-body" rows="6" placeholder="Explain it in your own words. What it means, the steps, an example, and the mistake to avoid.">${esc(m.body)}</textarea></div>
+      <div class="drop" data-drop="note">
+        ${m.files.length
+          ? `<div class="thumbs">${m.files.map((f, i) => `<div class="pending">${isPdf(f) ? `<span class="filechip"><span class="pdf">PDF</span>${esc(f.name)}</span>` : `<img src="${f.url}" alt="${esc(f.name)}">`}
+              <button type="button" class="link" data-act="remove-note-file" data-i="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div>`).join('')}</div>`
+          : `<p class="big">Upload your notes</p><p class="hint">Photos or PDFs, up to ${NOTE_MAX_FILES} files, 10 MB each. You can also drag files here or paste a photo.</p>`}
+        ${m.files.length < NOTE_MAX_FILES ? uploadButtons('note') : ''}
+      </div>
       ${m.err ? `<p class="err">${esc(m.err)}</p>` : ''}
-      <div class="actions"><button class="btn" type="button" data-act="save-manual">Save note</button>
-        ${m.title || m.body ? '<button class="btn ghost" type="button" data-act="cancel-manual">Clear</button>' : ''}</div>
+      <div class="actions"><button class="btn" type="button" data-act="save-manual" ${m.busy ? 'disabled' : ''}>${m.busy ? 'Uploading…' : 'Save note'}</button>
+        ${!m.busy && (m.title || m.body || m.files.length) ? '<button class="btn ghost" type="button" data-act="cancel-manual">Clear</button>' : ''}</div>
     </section>
     <section class="panel">
       <h2>Saved notes <span class="hint">(${S.notes.length})</span></h2>
       ${S.notes.length ? `<div class="list">${S.notes.map(nt => `
         <details class="mcard ncard"><summary>
-            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
+            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.files?.length ? `<span class="chip">${nt.files.length} file${nt.files.length === 1 ? '' : 's'}</span>` : ''} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
             <b>${esc(nt.title)}</b></summary>
-          <div class="nbody">${noteBody(nt.body)}</div>
+          ${nt.body ? `<div class="nbody">${noteBody(nt.body)}</div>` : ''}
+          ${nt.files?.length ? `<div class="thumbs" style="justify-content:flex-start">${nt.files.map(f => filePreview(f, fileUrls[f.path])).join('')}</div>` : ''}
           <div class="actions">${S.confirmDel === nt.id
-            ? `<span class="hint">Delete this note?</span><button class="btn danger sm" type="button" data-act="del-note" data-id="${nt.id}">Delete</button><button class="btn ghost sm" type="button" data-act="cancel-del">Cancel</button>`
+            ? `<span class="hint">Delete this note${nt.files?.length ? ' and its files' : ''}?</span><button class="btn danger sm" type="button" data-act="del-note" data-id="${nt.id}">Delete</button><button class="btn ghost sm" type="button" data-act="cancel-del">Cancel</button>`
             : `<button class="btn ghost sm" type="button" data-act="ask-del" data-id="${nt.id}">Delete</button>`}</div>
         </details>`).join('')}</div>`
-      : `<div class="empty"><p><b>No notes yet.</b></p><p class="hint">Write your first note above, or tap "Make a note" on any mistake.</p></div>`}
+      : `<div class="empty"><p><b>No notes yet.</b></p><p class="hint">Write or upload your first note above, or tap "Make a note" on any mistake.</p></div>`}
     </section>`;
 }
 
@@ -1181,7 +1262,7 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,application/pdf,.pdf';
 function uploadButtons(p){
   return `<div class="actions" style="justify-content:center">
     <label class="btn" for="${p}-cam">Take photo<input id="${p}-cam" class="sr" type="file" accept="image/*" capture="environment"></label>
-    <label class="btn ghost" for="${p}-file">Upload image or PDF<input id="${p}-file" class="sr" type="file" accept="${ACCEPT}"></label></div>`;
+    <label class="btn ghost" for="${p}-file">Upload image or PDF<input id="${p}-file" class="sr" type="file" accept="${ACCEPT}" ${p === 'note' ? 'multiple' : ''}></label></div>`;
 }
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 let pdfReady = null;
@@ -1410,17 +1491,15 @@ document.addEventListener('click', e => {
     case 'ask-del': S.confirmDel = id; render(); break;
     case 'cancel-del': S.confirmDel = null; render(); break;
     case 'del-mistake': S.mistakes = S.mistakes.filter(m => m.id !== id); S.confirmDel = null; S.flash = 'Mistake deleted.'; render(); break;
-    case 'del-note': S.notes = S.notes.filter(n => n.id !== id); S.confirmDel = null; S.flash = 'Note deleted.'; render(); break;
+    case 'del-note': deleteNote(id); break;
     case 'remove-examples': S.mistakes = S.mistakes.filter(m => !m.example); S.notes = S.notes.filter(n => !n.example); S.exampleData = false; S.flash = 'Example mistakes and notes removed.'; render(); break;
     case 'note-from': {
       const m = S.mistakes.find(x => x.id === id);
       S.manual = { title: `${m.topic}: ${m.q}`.slice(0, 80), subject: m.subject, body:'', err:'' };
       go('notes'); document.getElementById('mn-body')?.focus(); break; }
     case 'cancel-manual': S.manual = blankNote(); render(); break;
-    case 'save-manual':
-      if (!S.manual.title.trim() || !S.manual.body.trim()){ S.manual.err = 'Add a title and some text.'; render(); break; }
-      S.notes.unshift({ id:uid(), date:Date.now(), subject:S.manual.subject, title:S.manual.title.trim(), body:S.manual.body.trim() });
-      S.manual = blankNote(); S.flash = 'Note saved.'; render(); break;
+    case 'save-manual': saveNote(); break;
+    case 'remove-note-file': { const f = S.manual.files.splice(+btn.dataset.i, 1)[0]; if (f) URL.revokeObjectURL(f.url); render(); break; }
   }
 });
 
@@ -1453,6 +1532,7 @@ document.addEventListener('change', e => {
   const t = e.target, id = t.id;
   if (id === 'work-cam' || id === 'work-file') setPhoto(t.files?.[0]);
   if (id === 'log-cam' || id === 'log-file') setLogFile(t.files?.[0]);
+  if (id === 'note-cam' || id === 'note-file'){ addNoteFiles(t.files); t.value = ''; }
   if (id === 'log-subject') S.logDraft.subject = t.value;
   if (id === 'log-type'){ S.logDraft.type = t.value; render(); document.getElementById('log-type')?.focus(); }
   if (t.dataset.mtype){ const m = S.mistakes.find(x => x.id === t.dataset.mtype); if (m){ m.type = t.value; render(); document.getElementById('mt-' + m.id)?.focus(); } }
@@ -1507,15 +1587,15 @@ document.addEventListener('submit', async e => {
   }
 });
 
-const routeFile = (where, file) => where === 'log' ? setLogFile(file) : setPhoto(file);
+const routeFile = (where, files) => where === 'note' ? addNoteFiles(files) : where === 'log' ? setLogFile(files?.[0]) : setPhoto(files?.[0]);
 document.addEventListener('dragover', e => { const d = e.target.closest?.('[data-drop]'); if (d){ e.preventDefault(); d.classList.add('over'); } });
 document.addEventListener('dragleave', e => { e.target.closest?.('[data-drop]')?.classList.remove('over'); });
-document.addEventListener('drop', e => { const d = e.target.closest?.('[data-drop]'); if (d){ e.preventDefault(); d.classList.remove('over'); routeFile(d.dataset.drop, e.dataTransfer?.files?.[0]); } });
+document.addEventListener('drop', e => { const d = e.target.closest?.('[data-drop]'); if (d){ e.preventDefault(); d.classList.remove('over'); routeFile(d.dataset.drop, e.dataTransfer?.files); } });
 document.addEventListener('paste', e => {
-  const where = (S.view === 'mistakes' && S.logOpen) ? 'log' : (S.view === 'revise' && R && !R.finished && !R.loading) ? 'work' : null;
+  const where = S.view === 'notes' ? 'note' : (S.view === 'mistakes' && S.logOpen) ? 'log' : (S.view === 'revise' && R && !R.finished && !R.loading) ? 'work' : null;
   if (!where) return;
   const item = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/') || i.type === 'application/pdf');
-  if (item){ e.preventDefault(); routeFile(where, item.getAsFile()); }
+  if (item){ e.preventDefault(); routeFile(where, [item.getAsFile()]); }
 });
 document.addEventListener('keydown', e => {
   if (S.view !== 'revise' || !R || R.finished || R.loading) return;
