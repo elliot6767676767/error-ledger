@@ -291,6 +291,42 @@ label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
 .sessions{list-style:none; margin:0; padding:0; display:grid; gap:6px}
 .sessions li{display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:baseline; font-size:.92rem; border-bottom:1px dashed var(--line); padding-bottom:6px}
 .sessions b{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.reader-bar{max-width:860px; width:100%; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap}
+.reader-bar .btn{min-width:46px}
+.reader{max-width:860px; width:100%; margin:0 auto; background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:clamp(20px,5vw,48px); font-size:var(--read-size,18px); line-height:1.7; overflow-wrap:anywhere}
+.reader h1{font-size:2em; line-height:1.15; margin:.3em 0 .2em}
+.reader .rmeta{font-size:15px; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.reader .subj{background:var(--blue-soft); color:var(--blue); font-weight:700; border-radius:99px; padding:2px 12px; font-size:14px}
+.reader hr{border:0; border-top:1px solid var(--line); margin:1.2em 0}
+.reader h2.from{font-family:var(--mono); font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:2em 0 .6em}
+.reader h3{font-size:1.15em; margin:1.4em 0 .4em}
+.reader p{margin:0 0 .9em}
+.reader ul{margin:0 0 .9em; padding-left:1.3em}
+.reader .orig{font-size:14px}
+@media print{
+  body{background:#fff !important; background-image:none !important; color:#000; padding:0 !important}
+  body::before,.topbar,.no-print,.flash,.banner{display:none !important}
+  .app{margin:0; max-width:none}
+  .reader{border:0; border-radius:0; padding:0; max-width:none; background:#fff; color:#000}
+  .reader .subj{background:none; border:1px solid #000; color:#000}
+  .reader h3{break-after:avoid}
+}
+.qstatement{font-size:1.25rem; font-weight:700; line-height:1.4}
+.qopts{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px}
+.qopt{border:1.5px solid var(--line); background:var(--surface); border-radius:12px; padding:12px 14px; font-weight:700; text-align:left; cursor:pointer; color:var(--ink)}
+.qopt:hover:not(:disabled){border-color:var(--blue)}
+.qopt:disabled{cursor:default}
+.qopt.right{border-color:var(--ok); background:color-mix(in srgb,var(--ok) 12%,var(--surface))}
+.qopt.wrong{border-color:var(--pen); background:var(--pen-soft)}
+.quote{font-style:italic; color:var(--muted)}
+.missed{list-style:none; margin:0; padding:0}
+.missed li{border-bottom:1px solid var(--line); padding:16px 0; display:grid; gap:4px}
+.missed li:last-child{border-bottom:0}
+.missed .qtitle{font-weight:700; font-size:1.05rem}
+.missed .bad{color:var(--pen)} .missed .good{color:var(--ok)}
+.revise-list{list-style:none; margin:8px 0 0; padding:0; display:grid; gap:8px}
+.revise-list li{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--surface-2); border-radius:12px; padding:10px 14px}
+.reader .hl{background:color-mix(in srgb,var(--hi) 55%,transparent); transition:background 1s}
 .preview{background:var(--surface-2); border-radius:12px; padding:16px}
 @media (prefers-reduced-motion:reduce){.pet{animation:none!important}}
 </style>
@@ -565,6 +601,7 @@ const S = {
   logOpen:false, logDraft:null, studyLog:[], timer:null, timerSubject:'', logGain:{ date:'', n:0 }, mFilter:{subject:'', type:''}, confirmDel:null,
   noteAsk:{subject:'', text:'', busy:false, preview:'', err:''}, manual:null, quizSubject:'', quizTopic:'',
   changing:false, prevPet:null, flash:'', showPw:false, errors:{},
+  reading:null, readSize:18,
   sample:null, sampleImages:false, sampleMax:1, aiState:'checking', aiHelp:false,
 };
 let R = null; // active revise session
@@ -1019,12 +1056,14 @@ async function saveNote(){
       }
       saved.push({ path, name:f.name, type:f.type, size:f.size });
       fileUrls[path] = f.url; // show the local copy straight away
+      localBlobs[path] = f.file;
     }
   }
   S.notes.unshift({ id, date:Date.now(), subject:m.subject, title:m.title.trim(), body:m.body.trim(), files:saved });
   S.manual = blankNote();
-  S.flash = saved.length ? `Note saved with ${saved.length} file${saved.length === 1 ? '' : 's'}.` : 'Note saved.';
+  S.flash = saved.length ? `Note saved with ${saved.length} file${saved.length === 1 ? '' : 's'}. Typing them out now: tap Read to see the text.` : 'Note saved.';
   render();
+  if (saved.length) (async () => { for (let i = 0; i < saved.length; i++) await typeOutFile(id, i); })();
 }
 async function deleteNote(id){
   const n = S.notes.find(x => x.id === id);
@@ -1033,6 +1072,8 @@ async function deleteNote(id){
   S.notes = S.notes.filter(x => x.id !== id); S.confirmDel = null; S.flash = 'Note deleted.'; render();
 }
 function viewNotes(){
+  if (S.quiz) return quizView();
+  if (S.reading){ const rn = S.notes.find(x => x.id === S.reading); if (rn) return readerView(rn); S.reading = null; }
   const m = S.manual || (S.manual = blankNote());
   setTimeout(loadFileUrls, 0);
   const subjOpts = sel => S.subjects.map(s => `<option ${s === sel ? 'selected' : ''}>${esc(s)}</option>`).join('');
@@ -1059,16 +1100,244 @@ function viewNotes(){
       <h2>Saved notes <span class="hint">(${S.notes.length})</span></h2>
       ${S.notes.length ? `<div class="list">${S.notes.map(nt => `
         <details class="mcard ncard"><summary>
-            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.files?.length ? `<span class="chip">${nt.files.length} file${nt.files.length === 1 ? '' : 's'}</span>` : ''} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
+            <span class="meta">${esc(nt.subject)} · ${ago(nt.date)} ${nt.files?.length ? `<span class="chip">${nt.files.length} file${nt.files.length === 1 ? '' : 's'}${nt.files.every(f => f.text) ? ' · typed out' : ''}</span>` : ''} ${nt.example ? '<span class="chip">Example</span>' : ''}</span>
             <b>${esc(nt.title)}</b></summary>
           ${nt.body ? `<div class="nbody">${noteBody(nt.body)}</div>` : ''}
           ${nt.files?.length ? `<div class="thumbs" style="justify-content:flex-start">${nt.files.map(f => filePreview(f, fileUrls[f.path])).join('')}</div>` : ''}
-          <div class="actions">${S.confirmDel === nt.id
+          <div class="actions"><button class="btn sm" type="button" data-act="read-note" data-id="${nt.id}">Read</button><button class="btn ghost sm" type="button" data-act="quiz-start" data-id="${nt.id}">Quiz me</button>${S.confirmDel === nt.id
             ? `<span class="hint">Delete this note${nt.files?.length ? ' and its files' : ''}?</span><button class="btn danger sm" type="button" data-act="del-note" data-id="${nt.id}">Delete</button><button class="btn ghost sm" type="button" data-act="cancel-del">Cancel</button>`
             : `<button class="btn ghost sm" type="button" data-act="ask-del" data-id="${nt.id}">Delete</button>`}</div>
         </details>`).join('')}</div>`
       : `<div class="empty"><p><b>No notes yet.</b></p><p class="hint">Write or upload your first note above, or tap "Make a note" on any mistake.</p></div>`}
     </section>`;
+}
+
+/* ---------- Typing out uploaded notes ---------- */
+const typing = {};      // file path -> progress (0-100) or 'error' while a file is being typed out
+const localBlobs = {};  // files picked during this visit, so they don't need downloading again
+let tessReady = null;
+const loadTesseract = () => tessReady ||= loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+// Pull the text out of a PDF, keeping headings, paragraphs and bullet points
+async function pdfText(blob){
+  await loadPdfJs();
+  const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const out = [];
+  for (let p = 1; p <= Math.min(doc.numPages, 40); p++){
+    const page = await doc.getPage(p);
+    const items = (await page.getTextContent()).items.filter(i => typeof i.str === 'string' && i.str.trim() !== '' || i.hasEOL);
+    const hs = items.map(i => Math.abs(i.transform[3]) || i.height || 0).filter(Boolean).sort((a, b) => a - b);
+    const med = hs[Math.floor(hs.length / 2)] || 10;
+    const lines = []; let cur = null, lastEnd = 0;
+    for (const it of items){
+      if (!it.str) continue;
+      const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || med;
+      if (!cur || Math.abs(cur.y - y) > h * 0.5){ cur = { y, h, text:'' }; lines.push(cur); lastEnd = x; }
+      const gap = x - lastEnd;
+      cur.text += (cur.text && gap > h * 0.15 && !cur.text.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
+      cur.h = Math.max(cur.h, h); lastEnd = x + (it.width || 0);
+    }
+    lines.forEach((l, i) => {
+      const t = l.text.replace(/\s+/g, ' ').trim(); if (!t) return;
+      const prev = lines[i - 1];
+      if (prev && prev.y - l.y > Math.max(prev.h, l.h) * 1.8) out.push('');
+      if (l.h > med * 1.2 && t.length < 90) out.push('', '## ' + t, '');
+      else out.push(/^[•▪●◦·]\s*/.test(t) ? '- ' + t.replace(/^[•▪●◦·]\s*/, '') : t);
+    });
+    out.push('');
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+// Read the text in a photo (works best on printed or neat writing)
+async function imageText(blob, subject, onProgress){
+  await loadTesseract();
+  const langs = /Chinese/.test(subject) ? 'chi_sim+eng' : 'eng';
+  const { data } = await window.Tesseract.recognize(blob, langs, { logger: m => { if (m.status === 'recognizing text') onProgress(Math.round(m.progress * 100)); } });
+  return (data.text || '').replace(/\n{3,}/g, '\n\n').trim();
+}
+async function typeOutFile(noteId, i){
+  const n = S.notes.find(x => x.id === noteId), f = n?.files?.[i];
+  if (!f || typing[f.path] !== undefined && typing[f.path] !== 'error') return;
+  typing[f.path] = 0; render();
+  try {
+    let blob = localBlobs[f.path];
+    if (!blob){
+      if (!fileUrls[f.path]) await loadFileUrls();
+      if (!fileUrls[f.path]) throw new Error('no link');
+      blob = await (await fetch(fileUrls[f.path])).blob();
+    }
+    const text = isPdf(f) ? await pdfText(blob) : await imageText(blob, n.subject, pct => {
+      typing[f.path] = pct; const el = document.getElementById(`typing-${noteId}-${i}`); if (el) el.textContent = `Reading the photo… ${pct}%`;
+    });
+    f.text = text.slice(0, 40000) || '(No text could be found in this file.)';
+    delete typing[f.path];
+  } catch { typing[f.path] = 'error'; }
+  if (S.view === 'notes') render();
+}
+// Turn typed-out text into headings, paragraphs and lists
+function renderTyped(text){
+  const out = []; let para = [], list = [];
+  const flushP = () => { if (para.length){ out.push(`<p>${esc(para.reduce((a, l) => a.endsWith('-') ? a.slice(0, -1) + l : a ? a + ' ' + l : l, ''))}</p>`); para = []; } };
+  const flushL = () => { if (list.length){ out.push(`<ul>${list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`); list = []; } };
+  for (const raw of text.split('\n')){
+    const l = raw.trim();
+    if (!l){ flushP(); flushL(); continue; }
+    if (l.startsWith('## ')){ flushP(); flushL(); out.push(`<h3 id="${secId(l.slice(3))}">${esc(l.slice(3))}</h3>`); }
+    else if (/^(- |\d+[.)] )/.test(l)){ flushP(); list.push(l.replace(/^- /, '')); }
+    else { flushL(); para.push(l); }
+  }
+  flushP(); flushL();
+  return out.join('');
+}
+
+/* ---------- Quiz from your notes ---------- */
+const secId = t => 'sec-' + [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0).toString(36);
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const CAPS = /(?<=\s)([A-Z][\w'’-]+(?:\s[A-Z][\w'’-]+)*)/g;
+// Split a note into sentences and "Term: meaning" lines, remembering which section each came from
+function noteSource(n){
+  const parts = [...(n.body ? [{ name:'Your notes', text:n.body }] : []), ...(n.files || []).filter(f => f.text).map(f => ({ name:f.name, text:f.text }))];
+  const sents = [], defs = [];
+  for (const p of parts){
+    let section = p.name, buf = [];
+    const paras = [], flush = () => { if (buf.length){ paras.push({ section, text: buf.join(' ') }); buf = []; } };
+    for (const raw of p.text.split('\n')){
+      const l = raw.trim();
+      if (l.startsWith('## ')){ flush(); section = l.slice(3); continue; }
+      if (!l){ flush(); continue; }
+      const line = l.replace(/^- /, '');
+      const dm = line.match(/^([^:.!?]{2,40}):\s+(.{8,200})$/);
+      if (dm) defs.push({ section, term: dm[1].trim(), def: dm[2].trim(), src: line });
+      if (l.startsWith('- ')){ flush(); paras.push({ section, text: line }); } else buf.push(l);
+    }
+    flush();
+    for (const pa of paras) for (const s of pa.text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/)){
+      const t = s.trim(); if (t.length >= 25 && t.length <= 220) sents.push({ section: pa.section, text: t });
+    }
+  }
+  return { sents, defs };
+}
+// Make a false version of a sentence by changing one number, year or name
+function makeFalse(s, pool){
+  const num = s.match(/\b(\d{1,4})(%?)/);
+  if (num){
+    const v = +num[1], r = 1 + Math.floor(Math.random() * 3);
+    const nv = num[2] === '%' ? (v > 50 ? v - 10 : v + 10) : (v >= 1000 && v <= 2100) ? v + (Math.random() < .5 ? -r : r) : (v > 5 ? v - r : v + r);
+    if (nv !== v && nv >= 0){ const right = num[1] + num[2], wrong = nv + num[2];
+      return { text: s.slice(0, num.index) + wrong + s.slice(num.index + right.length), right, wrong }; }
+  }
+  const pick = shuffle([...s.matchAll(CAPS)].map(m => ({ w:m[1], i:m.index })))[0];
+  if (pick){
+    const rep = shuffle(pool.filter(p => p !== pick.w && !s.includes(p)))[0];
+    if (rep) return { text: s.slice(0, pick.i) + rep + s.slice(pick.i + pick.w.length), right: pick.w, wrong: rep };
+  }
+  return null;
+}
+function buildNoteQuiz(n){
+  const { sents, defs } = noteSource(n);
+  const pool = [...new Set(sents.flatMap(s => [...s.text.matchAll(CAPS)].map(m => m[1])))];
+  const terms = [...new Set(defs.map(d => d.term))];
+  const qs = [];
+  for (const d of shuffle([...defs]).slice(0, 4)){
+    const others = shuffle(terms.filter(t => t !== d.term)).slice(0, 3);
+    if (others.length < 3) others.push(...shuffle(pool.filter(p => p !== d.term && !others.includes(p))).slice(0, 3 - others.length));
+    if (!others.length) continue;
+    qs.push({ kind:'def', prompt:'Which term matches this definition?', statement:`_____: ${d.def}`, options: shuffle([d.term, ...others]),
+      correct: d.term, explain:`The term being defined is "${d.term}".`, src: d.src, section: d.section });
+  }
+  for (const s of shuffle(sents.filter(s => !defs.some(d => d.src === s.text)))){
+    if (qs.length >= 10) break;
+    const f = Math.random() < .5 ? makeFalse(s.text, pool) : null;
+    qs.push(f
+      ? { kind:'tf', prompt:'True or false?', statement:f.text, options:['True','False'], correct:'False', explain:`It should say "${f.right}", not "${f.wrong}".`, src:s.text, section:s.section }
+      : { kind:'tf', prompt:'True or false?', statement:s.text, options:['True','False'], correct:'True', explain:'This matches your notes.', src:s.text, section:s.section });
+  }
+  return shuffle(qs);
+}
+function quizView(){
+  const Q = S.quiz, n = S.notes.find(x => x.id === Q.noteId);
+  if (!n){ S.quiz = null; return viewNotes(); }
+  const bar = `<div class="reader-bar no-print"><button class="btn ghost sm" type="button" data-act="quiz-close">← Back to the note</button>
+    <span class="hint">Quiz on: ${esc(n.title)}</span></div>`;
+  if (Q.i < Q.qs.length){
+    const q = Q.qs[Q.i], picked = Q.picked;
+    return `${bar}<section class="panel quiz">
+      <p class="steps">Question ${Q.i + 1} of ${Q.qs.length}</p>
+      <div class="prog" aria-hidden="true"><i style="width:${Math.round(Q.i / Q.qs.length * 100)}%"></i></div>
+      <h2>${q.prompt}</h2>
+      <p class="qstatement">“${esc(q.statement)}”</p>
+      <div class="qopts" role="group" aria-label="Answers">${q.options.map((o, i) => `<button type="button" class="qopt${picked != null ? (o === q.correct ? ' right' : o === picked ? ' wrong' : '') : ''}" data-act="quiz-pick" data-i="${i}" ${picked != null ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
+      ${picked != null ? `<div class="fb ${picked === q.correct ? 'correct' : 'incorrect'}" role="status">
+          <b class="${picked === q.correct ? 'correct' : 'incorrect'}">${picked === q.correct ? 'Correct' : 'Not quite'}</b>
+          <span>${esc(q.explain)}</span><span class="quote">From your notes: “${esc(q.src)}”</span></div>
+        <div class="actions"><button class="btn" type="button" data-act="quiz-next">${Q.i + 1 < Q.qs.length ? 'Next question' : 'See results'}</button></div>` : ''}
+    </section>`;
+  }
+  const missed = Q.answers.filter(a => a.answer !== a.q.correct);
+  const score = Q.answers.length - missed.length;
+  const bySec = {};
+  Q.answers.forEach(a => { const s = bySec[a.q.section] ||= { total:0, missed:0 }; s.total++; if (a.answer !== a.q.correct) s.missed++; });
+  const weak = Object.entries(bySec).filter(([, v]) => v.missed).sort((a, b) => b[1].missed / b[1].total - a[1].missed / a[1].total || b[1].missed - a[1].missed);
+  return `${bar}<section class="panel">
+      <div><p class="steps">Quiz finished</p><h1>${score} / ${Q.answers.length}</h1>
+        <p class="hint">${missed.length ? `You missed ${missed.length}. Revise the parts below, then try another quiz.` : 'Perfect score. Try another quiz with different questions.'}</p></div>
+      ${weak.length ? `<div><h2>Where to revise more</h2><ul class="revise-list">${weak.map(([sec, v]) => `<li>
+          <span><b>${esc(sec)}</b><span class="hint"> · missed ${v.missed} of ${v.total}</span></span>
+          <button class="btn ghost sm" type="button" data-act="quiz-goto" data-section="${esc(sec)}">Read this part</button></li>`).join('')}</ul></div>` : ''}
+      <div class="actions">
+        ${missed.length ? `<button class="btn" type="button" data-act="quiz-save-missed" ${Q.saved ? 'disabled' : ''}>${Q.saved ? 'Added to Mistakes' : `Add ${missed.length} missed to Mistakes`}</button>` : ''}
+        <button class="btn ghost" type="button" data-act="quiz-again">Try another quiz</button>
+      </div>
+    </section>
+    ${missed.length ? `<section class="panel"><h2>Review what you missed</h2><ul class="missed">${missed.map(a => `<li>
+        <p class="qtitle">${a.q.prompt}<br>“${esc(a.q.statement)}”</p>
+        <p>You answered <span class="bad">${esc(a.answer)}</span> · Correct: <span class="good">${esc(a.q.correct)}</span></p>
+        <p>${esc(a.q.explain)}</p>
+        <p class="quote">From your notes: “${esc(a.q.src)}”</p></li>`).join('')}</ul></section>` : ''}`;
+}
+function startNoteQuiz(id){
+  const n = S.notes.find(x => x.id === id); if (!n) return;
+  const qs = buildNoteQuiz(n);
+  if (qs.length < 3){ S.flash = n.files?.some(f => !f.text) ? 'Type out the uploaded files first (open the note and press Type out), then try again.' : 'Not enough text for a quiz. Notes need full sentences or "Term: meaning" lines.'; render(); return; }
+  S.quiz = { noteId:id, qs, i:0, picked:null, answers:[], saved:false };
+  render(); window.scrollTo({ top:0 });
+}
+
+/* ---------- Reading view: A-, A+ and Print ---------- */
+const READ_MIN = 14, READ_MAX = 30;
+function setReadSize(n){ S.readSize = Math.max(READ_MIN, Math.min(READ_MAX, n)); try { localStorage.setItem('el-read-size', String(S.readSize)); } catch {} render(); }
+try { S.readSize = +localStorage.getItem('el-read-size') || 18; } catch { S.readSize = 18; }
+function readerView(n){
+  setTimeout(loadFileUrls, 0);
+  const files = n.files || [];
+  const allText = [n.body || '', ...files.map(f => f.text || '')].join(' ');
+  const words = (allText.match(/[\p{L}\p{N}]+/gu) || []).length + (allText.match(/[一-鿿]/g) || []).length;
+  const mins = Math.max(1, Math.round(words / 200));
+  return `<div class="reader-bar no-print">
+      <button class="btn ghost sm" type="button" data-act="close-reader">← Back to notes</button>
+      <div class="actions">
+        <button class="btn sm" type="button" data-act="quiz-start" data-id="${n.id}">Quiz me</button>
+        <button class="btn ghost sm" type="button" data-act="font-down" aria-label="Smaller text" ${S.readSize <= READ_MIN ? 'disabled' : ''}>A−</button>
+        <button class="btn ghost sm" type="button" data-act="font-up" aria-label="Bigger text" ${S.readSize >= READ_MAX ? 'disabled' : ''}>A+</button>
+        <button class="btn ghost sm tbtn" type="button" data-act="print-note"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1h8v4H4zM2 6h12a1 1 0 0 1 1 1v5h-3v3H4v-3H1V7a1 1 0 0 1 1-1zm3 6v2h6v-2z"/></svg><span>Print</span></button>
+      </div>
+    </div>
+    <article class="reader" style="--read-size:${S.readSize}px">
+      <div class="rmeta"><span class="subj">${esc(n.subject)}</span><span class="hint">${new Date(n.date).toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' })}</span></div>
+      <h1>${esc(n.title)}</h1>
+      <p class="hint rmeta">${files.length ? esc(files.map(f => f.name).join(', ')) + ' · ' : ''}${words.toLocaleString()} words · about ${mins} min read</p>
+      <hr>
+      ${n.body ? `<div class="rtyped">${renderTyped(n.body)}</div>` : ''}
+      ${files.map((f, i) => {
+        const st = typing[f.path];
+        const head = files.length > 1 || n.body ? `<h2 class="from" id="${secId(f.name)}">From ${esc(f.name)}</h2>` : '';
+        const body = f.text ? `<div class="rtyped">${renderTyped(f.text)}</div>`
+          : st === 'error' ? `<p class="err no-print">Couldn't type out this file. <button class="link" type="button" data-act="type-out" data-id="${n.id}" data-i="${i}">Try again</button></p>`
+          : st !== undefined ? `<p class="hint no-print" id="typing-${n.id}-${i}" role="status">${isPdf(f) ? 'Typing out the PDF…' : `Reading the photo… ${st}%`}</p>`
+          : `<p class="no-print"><button class="btn sm" type="button" data-act="type-out" data-id="${n.id}" data-i="${i}">Type out this ${isPdf(f) ? 'PDF' : 'photo'}</button>
+              <span class="hint">${isPdf(f) ? '' : ' Printed text works best; handwriting may come out wrong.'}</span></p>`;
+        return head + body + `<p class="no-print orig">${filePreview(f, fileUrls[f.path])}</p>`;
+      }).join('')}
+    </article>`;
 }
 
 /* ---------- Revise ---------- */
@@ -1199,7 +1468,7 @@ function renderReview(){
           ? `<div class="ans"><div class="right"><h4>Correct answer</h4><p>${esc(q.correct)}</p></div>
               <div><h4>Your answer</h4><p>${esc(R.work.trim() || 'Compare it with what you wrote on paper.')}</p></div></div>`
           : '<p class="hint">No correct answer was saved for this question. Check it against your notes or textbook.</p>')}
-        <div class="ans">${q.mine ? `<div class="wrong"><h4>You wrote last time</h4><p>${esc(q.mine)}</p></div>` : ''}
+        <div class="ans">${q.own && !q.example && q.mine ? `<div class="wrong"><h4>You wrote last time</h4><p>${esc(q.mine)}</p></div>` : ''}
           <div><h4>Tip</h4><p>${esc(TYPES[q.type]?.fix || 'Check each step of your working.')}</p></div></div>
         <p style="font-weight:700">How well did you know it?</p>
         <div class="grades" role="group" aria-label="Rate your answer">
@@ -1293,7 +1562,7 @@ function mistakeCard(m){
     <div class="meta">${esc(m.subject)} · ${esc(m.topic)} · ${ago(m.date)} ${typeChip(m.type)} ${m.example ? '<span class="chip">Example</span>' : ''}</div>
     <p class="q">${esc(m.q)}</p>
     ${m.img ? `<img class="qimg" src="${m.img}" alt="Photo of this question">` : m.hadPhoto ? '<p class="hint">The photo for this mistake was only kept until you left the page.</p>' : ''}
-    <div class="ans"><div class="wrong"><h4>You wrote</h4><p>${esc(m.mine || '(not recorded)')}</p></div>
+    <div class="ans">${!m.example && m.mine ? `<div class="wrong"><h4>You wrote</h4><p>${esc(m.mine)}</p></div>` : ''}
       <div><h4>Tip</h4><p>${esc(m.type ? TYPES[m.type].fix : 'Choose why you got it wrong to get a tip.')}</p></div></div>
     <div class="field"><label for="mt-${m.id}">Why did you make this mistake?</label><select id="mt-${m.id}" data-mtype="${m.id}">${typeOptions(m.type)}</select></div>
     <div class="actions">
@@ -1533,7 +1802,7 @@ async function enterApp(){
 document.addEventListener('click', e => {
   const t = e.target;
   const tab = t.closest('[data-tab]');
-  if (tab){ go(tab.dataset.tab); return; }
+  if (tab){ if (tab.dataset.tab === 'notes'){ S.reading = null; S.quiz = null; } go(tab.dataset.tab); return; }
   const gb = t.closest('[data-go]');
   if (gb){ S.view = gb.dataset.go; S.errors = {}; render(); return; }
   const lv = t.closest('[data-level]');
@@ -1563,6 +1832,28 @@ document.addEventListener('click', e => {
       if (!validAge(S.age)) S.errors.age = 'Enter an age from 5 to 25, or leave it blank.';
       if (!Object.keys(S.errors).length) S.view = 'pick';
       render(); break;
+    case 'quiz-start': startNoteQuiz(id); break;
+    case 'quiz-pick': if (S.quiz && S.quiz.picked == null){ const q = S.quiz.qs[S.quiz.i]; S.quiz.picked = q.options[+btn.dataset.i]; S.quiz.answers.push({ q, answer: S.quiz.picked }); render(); } break;
+    case 'quiz-next': if (S.quiz){ S.quiz.i++; S.quiz.picked = null; render(); window.scrollTo({ top:0 }); } break;
+    case 'quiz-again': startNoteQuiz(S.quiz.noteId); break;
+    case 'quiz-close': S.reading = S.quiz?.noteId || null; S.quiz = null; render(); break;
+    case 'quiz-goto': {
+      const sec = btn.dataset.section; S.reading = S.quiz.noteId; S.quiz = null; render();
+      const el = document.getElementById(secId(sec));
+      if (el){ el.scrollIntoView({ block:'start', behavior:'smooth' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2500); } else window.scrollTo({ top:0 });
+      break; }
+    case 'quiz-save-missed': {
+      const Q = S.quiz, n = S.notes.find(x => x.id === Q.noteId);
+      Q.answers.filter(a => a.answer !== a.q.correct).forEach(a => S.mistakes.unshift({ id:uid(), date:Date.now(), subject:n.subject, topic:String(a.q.section).slice(0, 60),
+        q:`${a.q.prompt}\n“${a.q.statement}”${a.q.kind === 'def' ? '\nOptions: ' + a.q.options.join(' / ') : ''}`, mine:a.answer, correct:a.q.correct, type:'memory' }));
+      Q.saved = true; S.flash = 'Added the questions you missed to Mistakes. They come first in your next review.'; render(); break; }
+    case 'read-note': S.reading = id; render(); window.scrollTo({ top:0 });
+      { const n = S.notes.find(x => x.id === id); (n?.files || []).forEach((f, i) => { if (!f.text && typing[f.path] === undefined && isPdf(f)) typeOutFile(id, i); }); } break;
+    case 'close-reader': S.reading = null; render(); break;
+    case 'font-up': setReadSize(S.readSize + 2); break;
+    case 'font-down': setReadSize(S.readSize - 2); break;
+    case 'print-note': window.print(); break;
+    case 'type-out': typeOutFile(id, +btn.dataset.i); break;
     case 'self-check': if (R){ R.revealed = true; render(); } break;
     case 'timer-start': case 'timer-pause': case 'timer-resume': case 'timer-end': timerAction(act); break;
     case 'ai-retry': S.aiState = 'checking'; render(); checkAi(); break;
