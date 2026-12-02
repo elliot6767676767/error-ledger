@@ -246,6 +246,7 @@ label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
 .ans > div{border-radius:12px; padding:12px; background:var(--surface-2); min-width:0}
 .ans h4{margin:0 0 4px; font-size:.7rem; font-family:var(--mono); color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-weight:500}
 .ans .wrong p{color:var(--pen); text-decoration:line-through}
+.ans .right p{color:var(--ok); font-weight:700}
 .grades{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
 .grades button{border:1.5px solid var(--line); background:var(--surface); border-radius:12px; padding:10px 4px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; font-weight:700}
 .grades button small{font-family:var(--mono); font-size:.7rem; color:var(--muted); font-weight:500}
@@ -272,6 +273,22 @@ label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
 .thumb img{display:block; max-height:220px; width:auto}
 .pending{display:flex; flex-direction:column; align-items:center; gap:4px}
 .pending img{max-height:140px; border-radius:8px; border:1px solid var(--line); background:#fff}
+.timer-row{display:flex; align-items:center; gap:16px 28px; flex-wrap:wrap}
+.timer-display{font-family:var(--mono); font-size:clamp(2.4rem,8vw,3.6rem); line-height:1; font-variant-numeric:tabular-nums; letter-spacing:.02em}
+.timer-display.running{color:var(--ok)} .timer-display.paused{color:var(--warn)}
+.tbtn{display:inline-flex; align-items:center; gap:8px}
+.tbtn svg{width:15px; height:15px; fill:currentColor}
+.timer-stats{display:flex; gap:10px; flex-wrap:wrap; align-items:stretch}
+.timer-stats .tile{min-width:120px}
+.minibars{display:grid; grid-template-columns:repeat(7,1fr); gap:6px; flex:1; min-width:200px; max-width:340px; background:var(--surface-2); border-radius:12px; padding:10px 12px}
+.minibars > div{display:flex; flex-direction:column; align-items:center; gap:4px}
+.minibars .col{height:52px; width:100%; display:flex; align-items:flex-end}
+.minibars i{display:block; width:100%; min-height:2px; border-radius:4px 4px 0 0; background:var(--blue)}
+.minibars .day{font-family:var(--mono); font-size:.65rem; color:var(--muted)}
+.minibars .day.today{color:var(--ink); font-weight:700}
+.sessions{list-style:none; margin:0; padding:0; display:grid; gap:6px}
+.sessions li{display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:baseline; font-size:.92rem; border-bottom:1px dashed var(--line); padding-bottom:6px}
+.sessions b{font-family:var(--mono); font-variant-numeric:tabular-nums}
 .preview{background:var(--surface-2); border-radius:12px; padding:16px}
 @media (prefers-reduced-motion:reduce){.pet{animation:none!important}}
 </style>
@@ -529,7 +546,7 @@ const S = {
   stats:{reviewed:0, good:0, misses:{}}, exampleData:false,
   level:'', subjects:[], subjTouched:false, age:'', editProfile:false, prevProfile:null,
   mistakes:[], notes:[], seen:new Set(),
-  logOpen:false, logDraft:null, logGain:{ date:'', n:0 }, mFilter:{subject:'', type:''}, confirmDel:null,
+  logOpen:false, logDraft:null, studyLog:[], timer:null, timerSubject:'', logGain:{ date:'', n:0 }, mFilter:{subject:'', type:''}, confirmDel:null,
   noteAsk:{subject:'', text:'', busy:false, preview:'', err:''}, manual:null, quizSubject:'', quizTopic:'',
   changing:false, prevPet:null, flash:'', showPw:false, errors:{},
   sample:null, sampleImages:false, sampleMax:1, aiState:'checking', aiHelp:false,
@@ -602,13 +619,14 @@ function snapshot(){
     hp:S.hp, hpDate:S.hpDate, studyDays:S.studyDays.slice(-2100), best:S.best, stats:S.stats, logGain:S.logGain,
     seen:[...S.seen].slice(-60),
     mistakes:S.mistakes.slice(0, 300).map(({ blob, img, ...m }) => ({ ...m, hadPhoto: !!(m.hadPhoto || img) })),
-    notes:S.notes.slice(0, 200) };
+    notes:S.notes.slice(0, 200), studyLog:S.studyLog.slice(-500), timer:S.timer };
 }
 function applySaved(d){
   Object.assign(S, d.profile || {});
   S.hp = d.hp ?? 100; S.hpDate = d.hpDate || ''; S.studyDays = d.studyDays || []; S.best = d.best || 0;
   S.stats = d.stats || { reviewed:0, good:0, misses:{} }; S.logGain = d.logGain || { date:'', n:0 };
   S.seen = new Set(d.seen || []); S.mistakes = d.mistakes || []; S.notes = d.notes || [];
+  S.studyLog = d.studyLog || []; S.timer = d.timer || null;
   S.exampleData = S.mistakes.some(m => m.example);
 }
 function persist(){
@@ -783,6 +801,82 @@ function tips(){
   return t.slice(0, 3);
 }
 
+/* ---------- Study timer ---------- */
+const ICON = {
+  play:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>',
+  pause:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>',
+  stop:'<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg>',
+};
+const timerElapsed = () => !S.timer ? 0 : S.timer.acc + (S.timer.running ? Date.now() - S.timer.startedAt : 0);
+const pad2 = n => String(n).padStart(2, '0');
+const fmtHMS = ms => { const s = Math.floor(ms / 1000); return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor(s / 60) % 60)}:${pad2(s % 60)}`; };
+const fmtDur = sec => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${pad2(m % 60)}m`; };
+// Seconds studied per day for the last 7 days (today last), including a running timer
+function studyByDay(){
+  const now = new Date();
+  const days = [6, 5, 4, 3, 2, 1, 0].map(k => localDate(shiftDay(now, -k)));
+  const totals = Object.fromEntries(days.map(d => [d, 0]));
+  S.studyLog.forEach(e => { if (e.date in totals) totals[e.date] += e.seconds; });
+  if (S.timer) totals[days[6]] += Math.floor(timerElapsed() / 1000);
+  return days.map(d => ({ date:d, seconds: totals[d] }));
+}
+function timerPanel(){
+  const t = S.timer, state = !t ? 'idle' : t.running ? 'running' : 'paused';
+  const subj = t ? t.subject : (S.timerSubject || S.subjects[0] || '');
+  const week = studyByDay(), maxDay = Math.max(1800, ...week.map(d => d.seconds));
+  const today = week[6].seconds, weekTotal = week.reduce((a, d) => a + d.seconds, 0);
+  const recent = S.studyLog.slice(-3).reverse();
+  const btn = (act, icon, label, cls = '') => `<button class="btn tbtn ${cls}" type="button" data-act="${act}">${ICON[icon]}<span>${label}</span></button>`;
+  return `<section class="panel">
+      <div class="head-row">
+        <div><h2>Study timer</h2><p class="hint">Time how long you study. It keeps running while you use other tabs.</p></div>
+        <div class="field" style="min-width:170px"><label for="timer-subject">Subject</label>
+          <select id="timer-subject" ${t ? 'disabled' : ''}>${S.subjects.map(s => `<option ${s === subj ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+      </div>
+      <div class="timer-row">
+        <div class="timer-display ${state}" id="timer-display" role="timer">${fmtHMS(timerElapsed())}</div>
+        <div class="actions">
+          ${state === 'idle' ? btn('timer-start', 'play', 'Start') : state === 'running' ? btn('timer-pause', 'pause', 'Pause', 'ghost') : btn('timer-resume', 'play', 'Resume')}
+          ${t ? btn('timer-end', 'stop', 'End', 'ghost') : ''}
+        </div>
+      </div>
+      <p class="hint" id="timer-status">${state === 'running' ? `Studying ${esc(subj)}…` : state === 'paused' ? `Paused. Press Resume to carry on, or End to save it.` : 'Press Start when you begin.'}</p>
+      <div class="timer-stats">
+        <div class="tile"><b id="timer-today">${fmtDur(today)}</b><span>today</span></div>
+        <div class="tile"><b>${fmtDur(weekTotal)}</b><span>last 7 days</span></div>
+        <div class="minibars" aria-label="Minutes studied on each of the last 7 days">
+          ${week.map((d, i) => `<div title="${fmtDur(d.seconds)}"><span class="col"><i style="height:${Math.round(d.seconds / maxDay * 100)}%"></i></span>
+            <span class="day${i === 6 ? ' today' : ''}">${dateAt(d.date).toLocaleDateString(undefined, { weekday:'narrow' })}</span></div>`).join('')}
+        </div>
+      </div>
+      ${recent.length ? `<div><p class="lbl" style="margin-bottom:6px">Recent sessions</p><ul class="sessions">${recent.map(e =>
+        `<li><span>${esc(e.subject)}</span><span class="hint">${ago(e.at)}</span><b>${fmtDur(e.seconds)}</b></li>`).join('')}</ul></div>` : ''}
+    </section>`;
+}
+function timerAction(act){
+  const now = Date.now();
+  if (act === 'timer-start'){ S.timer = { running:true, startedAt:now, acc:0, subject: S.timerSubject || S.subjects[0] || 'Study', day: localDate() }; }
+  if (act === 'timer-pause' && S.timer?.running){ S.timer.acc += now - S.timer.startedAt; S.timer.running = false; S.timer.startedAt = null; }
+  if (act === 'timer-resume' && S.timer && !S.timer.running){ S.timer.running = true; S.timer.startedAt = now; }
+  if (act === 'timer-end' && S.timer){
+    const sec = Math.floor(timerElapsed() / 1000);
+    if (sec >= 60){
+      S.studyLog.push({ id:uid(), date: localDate(), at: now, seconds: sec, subject: S.timer.subject });
+      S.flash = `Saved ${fmtDur(sec)} of ${S.timer.subject}.`;
+    } else S.flash = 'Timer stopped. Sessions under a minute aren\'t saved.';
+    S.timer = null;
+  }
+  render();
+}
+// Update the clock every second without redrawing the page
+setInterval(() => {
+  const running = !!S.timer?.running && TAB_IDS.includes(S.view);
+  document.title = running ? `${fmtHMS(timerElapsed())} · Error Ledger` : 'Error Ledger';
+  if (!running) return;
+  const el = document.getElementById('timer-display'); if (el) el.textContent = fmtHMS(timerElapsed());
+  const td = document.getElementById('timer-today'); if (td) td.textContent = fmtDur(studyByDay()[6].seconds);
+}, 1000);
+
 /* ---------- Dashboard ---------- */
 function viewDashboard(){
   const h = health(), nm = petName();
@@ -829,6 +923,7 @@ function viewDashboard(){
         <div class="actions"><button class="btn" type="button" data-act="tt-apply">Apply</button></div>
       </div>` : ''}
     </section>
+    ${timerPanel()}
     <div class="grid2">
       <section class="panel"><h2>How to improve</h2><ul class="tips">${tips().map(t => `<li>${esc(t)}</li>`).join('')}</ul>
         <button type="button" class="link" data-tab="insights" style="align-self:flex-start">See all insights</button></section>
@@ -961,7 +1056,7 @@ function viewRevise(){
   const h = health(), waiting = S.mistakes.length;
   const qs = S.quizSubject || S.subjects[0];
   return `<section class="panel">
-      <div><h1>Revise</h1><p class="hint">Answer on paper, upload a photo of your work, and Claude checks it. ${waiting ? `${waiting} of your mistakes come first.` : ''}</p></div>
+      <div><h1>Revise</h1><p class="hint">${S.sample ? 'Answer on paper, upload a photo of your work, and Claude checks it.' : 'Answer on paper, then check your answer and rate how well you knew it.'} ${waiting ? `${waiting} of your mistakes come first.` : ''}</p></div>
       ${h === 0 ? `<p class="banner">${esc(petName())} has died. Only a rescue session (20 cards) can bring them back.</p>
         <div class="actions"><button class="btn" type="button" data-act="start-rescue">Start rescue session</button></div>`
       : `<div class="opt-cards">
@@ -1043,7 +1138,8 @@ Reply with only a JSON array. Each item:
   if (R === session){ session.loading = false; if (S.view === 'revise') render(); }
 }
 const currentQ = () => R.deck[R.idx % R.deck.length];
-const gradesOpen = () => !S.sample || R.check?.state === 'done' || R.check?.state === 'err';
+// With Claude: rating opens after the check. Without: after you press Check my answer.
+const gradesOpen = () => S.sample ? (R.check?.state === 'done' || R.check?.state === 'err') : !!R.revealed;
 function renderReview(){
   const label = R.rescue ? 'Rescue session' : R.subject ? `${R.subject} quiz` : 'Review session';
   if (R.loading) return `<div><p class="steps">${esc(label)}</p><h2>Getting fresh questions</h2></div>
@@ -1070,14 +1166,18 @@ function renderReview(){
     <div class="prog" aria-hidden="true"><i style="width:${Math.round(R.done / R.target * 100)}%"></i></div>
     <div class="qcard"><p class="meta">${esc(q.subject)} · ${esc(q.topic)} <span class="chip">${q.own ? 'Your mistake' : q.gen ? 'New from Claude' : 'Example question'}</span></p>
       <p class="q">${esc(q.q)}</p>${q.img ? `<img class="qimg" src="${q.img}" alt="Photo of the question you logged">` : ''}</div>
-    <div class="drop" data-drop="work">${drop}</div>
+    ${S.sample ? `<div class="drop" data-drop="work">${drop}</div>` : ''}
     ${R.photoErr ? `<p class="err">${esc(R.photoErr)}</p>` : ''}
-    <div class="field"><label for="work-text">Your final answer (optional)</label><textarea id="work-text" rows="2">${esc(R.work)}</textarea></div>
+    <div class="field"><label for="work-text">Your answer (optional)</label><textarea id="work-text" rows="2">${esc(R.work)}</textarea></div>
     ${S.sample ? `<button class="btn" type="button" data-act="check" ${canCheck && R.check?.state !== 'busy' ? '' : 'disabled'}>Check my work with Claude</button>
       ${R.photo && !S.sampleImages ? '<p class="hint">Claude can only read your typed answer here, not the photo.</p>' : ''}` : ''}
     ${fb}
-    ${!gradesOpen() ? `<p class="hint">Upload a photo of your work or type your answer, then check it with Claude to continue.</p>`
-      : `${S.sample ? '' : aiNotice() + '<p class="hint">For now, mark your own work honestly.</p>'}
+    ${!gradesOpen() ? (S.sample ? `<p class="hint">Upload a photo of your work or type your answer, then check it with Claude to continue.</p>`
+        : `<div class="actions"><button class="btn" type="button" data-act="self-check">Check my answer</button></div><p class="hint">Work it out on paper first, then compare with the correct answer.</p>`)
+      : `${S.sample ? '' : (q.correct
+          ? `<div class="ans"><div class="right"><h4>Correct answer</h4><p>${esc(q.correct)}</p></div>
+              <div><h4>Your answer</h4><p>${esc(R.work.trim() || 'Compare it with what you wrote on paper.')}</p></div></div>`
+          : '<p class="hint">No correct answer was saved for this question. Check it against your notes or textbook.</p>')}
         <div class="ans">${q.mine ? `<div class="wrong"><h4>You wrote last time</h4><p>${esc(q.mine)}</p></div>` : ''}
           <div><h4>Tip</h4><p>${esc(TYPES[q.type]?.fix || 'Check each step of your working.')}</p></div></div>
         <p style="font-weight:700">How well did you know it?</p>
@@ -1092,7 +1192,7 @@ function grade(g){
   if (g >= 2){ R.good++; S.stats.good++; }
   else { R.again++; if (q.type) S.stats.misses[q.type] = (S.stats.misses[q.type] || 0) + 1; }
   if (R.photo) URL.revokeObjectURL(R.photo.url);
-  Object.assign(R, { idx: R.idx + 1, work:'', photo:null, photoErr:'', check:null });
+  Object.assign(R, { idx: R.idx + 1, work:'', photo:null, photoErr:'', check:null, revealed:false });
   if (R.done >= R.target){
     R.finished = true;
     const before = health();
@@ -1441,6 +1541,8 @@ document.addEventListener('click', e => {
       if (!validAge(S.age)) S.errors.age = 'Enter an age from 5 to 25, or leave it blank.';
       if (!Object.keys(S.errors).length) S.view = 'pick';
       render(); break;
+    case 'self-check': if (R){ R.revealed = true; render(); } break;
+    case 'timer-start': case 'timer-pause': case 'timer-resume': case 'timer-end': timerAction(act); break;
     case 'ai-retry': S.aiState = 'checking'; render(); checkAi(); break;
     case 'tt-apply': {
       if (!(store.owner || S.forceOwner)) break;
@@ -1538,6 +1640,7 @@ document.addEventListener('change', e => {
   if (t.dataset.mtype){ const m = S.mistakes.find(x => x.id === t.dataset.mtype); if (m){ m.type = t.value; render(); document.getElementById('mt-' + m.id)?.focus(); } }
   if (id === 'mf-subject'){ S.mFilter.subject = t.value; render(); document.getElementById('mf-subject')?.focus(); }
   if (id === 'mf-type'){ S.mFilter.type = t.value; render(); document.getElementById('mf-type')?.focus(); }
+  if (id === 'timer-subject'){ S.timerSubject = t.value; }
   if (id === 'quiz-subject'){ S.quizSubject = t.value; S.quizTopic = ''; render(); document.getElementById('quiz-subject')?.focus(); }
   if (id === 'quiz-topic'){ S.quizTopic = t.value; render(); document.getElementById('quiz-topic')?.focus(); }
   if (id === 'na-subject') S.noteAsk.subject = t.value;
@@ -1622,7 +1725,7 @@ async function lockApp(){
 // Auto-lock after 30 minutes without any clicks or typing
 let lastActive = Date.now();
 ['click','keydown','touchstart'].forEach(ev => document.addEventListener(ev, () => { lastActive = Date.now(); }, { passive:true }));
-setInterval(() => { if (TAB_IDS.includes(S.view) && Date.now() - lastActive > 30 * 60 * 1000) lockApp(); }, 60 * 1000);
+setInterval(() => { if (TAB_IDS.includes(S.view) && !S.timer?.running && Date.now() - lastActive > 30 * 60 * 1000) lockApp(); }, 60 * 1000);
 
 /* Claude features: the browser talks to /api/claude, which holds the API key on the server */
 const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
