@@ -682,7 +682,7 @@ function snapshot(){
 function applySaved(d){
   Object.assign(S, d.profile || {});
   S.hp = d.hp ?? 100; S.hpDate = d.hpDate || ''; S.studyDays = d.studyDays || []; S.best = d.best || 0;
-  S.stats = d.stats || { reviewed:0, good:0, misses:{} }; S.logGain = d.logGain || { date:'', n:0 };
+  S.stats = d.stats || { reviewed:0, good:0 }; delete S.stats.missQ; delete S.stats.misses; S.logGain = d.logGain || { date:'', n:0 };
   S.seen = new Set(d.seen || []); S.mistakes = d.mistakes || []; S.notes = d.notes || [];
   S.studyLog = d.studyLog || []; S.timer = d.timer || null;
   S.exampleData = S.mistakes.some(m => m.example);
@@ -1664,7 +1664,7 @@ function grade(g){
   if (S.seen.size > 400) S.seen = new Set([...S.seen].slice(-300));
   R.done++; S.stats.reviewed++;
   if (g >= 2){ R.good++; S.stats.good++; }
-  else { R.again++; if (q.type && !q.own){ S.stats.missQ = S.stats.missQ || {}; S.stats.missQ[q.q] = q.type; } } // your own mistakes are already counted
+  else R.again++;
   if (g === 0 && !q.own && !S.mistakes.some(m => m.q === q.q)){
     S.mistakes.unshift({ id:uid(), date:Date.now(), subject:q.subject, topic:q.topic || 'Review', q:q.q, mine:R.work.trim(), correct:q.correct || '', type:q.type || '', fromReview:true });
     R.added++;
@@ -1894,8 +1894,6 @@ async function setLogFile(file){
 function errorCounts(){
   const c = Object.fromEntries(TYPE_KEYS.map(k => [k, 0]));
   S.mistakes.forEach(m => { if (m.type) c[m.type]++; });
-  // Other review questions you rated Again or Hard: each question counts once, and never twice with a logged mistake
-  for (const [qt, k] of Object.entries(S.stats.missQ || {})) if (k in c && !S.mistakes.some(m => m.q === qt)) c[k]++;
   return c;
 }
 const topError = c => { const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e && e[1] > 0 ? e[0] : null; };
@@ -1921,12 +1919,12 @@ function viewInsights(){
       <h2>Your most common error</h2>
       <div class="top-error" style="--c:var(--t-${top})">
         <h3>${TYPES[top].label}</h3>
-        <p class="hint">${c[top]} of ${total} misses (${Math.round(c[top] / total * 100)}%)</p>
+        <p class="hint">${c[top]} of your ${total} mistake${total === 1 ? '' : 's'} (${Math.round(c[top] / total * 100)}%)</p>
         <p><b>Why it happens:</b> ${esc(TYPES[top].why)}</p>
         <p><b>What to do:</b> ${esc(TYPES[top].fix)}</p>
       </div></section>
     <section class="panel">
-      <h2>Why you make mistakes</h2><p class="hint">Each question counts once: your logged mistakes, plus other review questions you rated Again or Hard. Tap a row to see why it happens.</p>
+      <h2>Why you make mistakes</h2><p class="hint">Counted from the mistakes in your Mistakes tab, once each. Delete a mistake and it leaves here too. Tap a row to see why it happens.</p>
       <div class="bars">${TYPE_KEYS.slice().sort((a, b) => c[b] - c[a]).map(k => `
         <details><summary class="bar-row"><span>${TYPES[k].label}</span><span class="bar"><i style="width:${c[k] / max * 100}%; background:var(--t-${k})"></i></span><span class="n">${c[k]}</span></summary>
           <div class="why"><p><b>Why:</b> ${esc(TYPES[k].why)}</p><p><b>Fix:</b> ${esc(TYPES[k].fix)}</p></div></details>`).join('')}</div>
