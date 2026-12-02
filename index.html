@@ -602,7 +602,7 @@ const S = {
   stats:{reviewed:0, good:0, misses:{}}, exampleData:false,
   level:'', subjects:[], subjTouched:false, age:'', editProfile:false, prevProfile:null,
   mistakes:[], notes:[], seen:new Set(),
-  logOpen:false, logDraft:null, studyLog:[], timer:null, timerSubject:'', logGain:{ date:'', n:0 }, mFilter:{subject:'', type:''}, confirmDel:null,
+  logOpen:false, logDraft:null, studyLog:[], timer:null, timerSubject:'', logGain:{ date:'', n:0 }, mFilter:{subject:'', type:'', src:''}, confirmDel:null,
   noteAsk:{subject:'', text:'', busy:false, preview:'', err:''}, manual:null, quizSubject:'', quizTopic:'',
   changing:false, prevPet:null, flash:'', showPw:false, errors:{},
   reading:null, readSize:18,
@@ -1248,10 +1248,17 @@ const FACT_PATTERNS = [
   { kind:'num',  re: /\b\d+(?:\.\d+)?(?= ?(?:km|m|cm|kg|g|years?|people|days?|hours?|minutes?|per cent|million|thousand)\b)/ },
 ];
 // Whole capitalised names ("Tunku Abdul Rahman", not just "Abdul Rahman"), never the sentence's first word
+const NOT_NAMES = new Set('a an the this that these those it its he she they we you i his her their our why what when where who which how if but and or so yet because although however therefore thus also then there here in on at by for to of from with as after before during while since until under over between into about against through without within one two first second many some most all each every both few other another such no not yes'.split(' '));
 const NAME_RE = /(?:^|[\s(“"])((?:[A-Z][\w'’-]+)(?:\s(?:of\s|the\s)?[A-Z][\w'’-]+){0,3})/g;
 function findFact(s){
   for (const p of FACT_PATTERNS){ const m = s.match(p.re); if (m && m[0].length < 40) return { kind:p.kind, text:m[0], index:m.index }; }
-  for (const m of s.matchAll(NAME_RE)){ const i = m.index + m[0].length - m[1].length; if (i > 0 && m[1].length < 40) return { kind:'name', text:m[1], index:i }; }
+  for (const m of s.matchAll(NAME_RE)){
+    const i = m.index + m[0].length - m[1].length, name = m[1], one = !name.includes(' ');
+    if (i === 0 || name.length >= 40) continue;
+    // A single capitalised word right after a quote, bracket or colon is usually just the start of a phrase, and common words aren't names
+    if (one && (/[“"(:]\s*$/.test(s.slice(0, i)) || NOT_NAMES.has(name.toLowerCase()) || name.length < 3)) continue;
+    return { kind:'name', text:name, index:i };
+  }
   return null;
 }
 // Wrong options of the same kind (other dates, numbers or names from your notes, or nearby values)
@@ -1724,9 +1731,14 @@ function typeOptions(sel){
   return `<option value="" ${!sel ? 'selected' : ''}>Choose a reason…</option>` +
     TYPE_KEYS.map(k => `<option value="${k}" ${sel === k ? 'selected' : ''}>${TYPES[k].label}: ${TYPES[k].short}</option>`).join('');
 }
+// Mistakes that came from a notes quiz (older ones are spotted by how the question starts)
+const isNotesMistake = m => !!(m.fromNotes || /^(Who or what is missing\?|When was it\?|Fill in the missing number|True or false\?|What does “|Which term matches)/.test(m.q || ''));
 function viewMistakes(){
   const f = S.mFilter;
-  const list = S.mistakes.filter(m => (!f.subject || m.subject === f.subject) && (!f.type || m.type === f.type || (f.type === 'none' && !m.type)));
+  const srcOk = m => !f.src || (f.src === 'own' ? !isNotesMistake(m) : f.src === 'notes' ? isNotesMistake(m) : m.noteId === f.src.slice(5));
+  const list = S.mistakes.filter(m => (!f.subject || m.subject === f.subject) && (!f.type || m.type === f.type || (f.type === 'none' && !m.type)) && srcOk(m));
+  const nNotes = S.mistakes.filter(isNotesMistake).length;
+  const quizNotes = S.notes.filter(n => S.mistakes.some(m => m.noteId === n.id));
   const hasExamples = S.mistakes.some(m => m.example);
   return `<section class="panel">
       <div class="head-row"><div><h1>Mistakes</h1><p class="hint">Every question you got wrong, and why. They come first in your review sessions.</p></div>
@@ -1738,6 +1750,11 @@ function viewMistakes(){
         ${hasExamples ? '<button class="link" type="button" data-act="remove-examples">Remove example mistakes</button>' : ''}</div>
       ${S.mistakes.length ? `<div class="filters">
           <div class="field"><label for="mf-subject">Subject</label><select id="mf-subject"><option value="">All subjects</option>${S.subjects.map(s => `<option ${f.subject === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+          <div class="field"><label for="mf-src">From</label><select id="mf-src">
+            <option value="">Everything (${S.mistakes.length})</option>
+            <option value="own" ${f.src === 'own' ? 'selected' : ''}>My uploads and reviews (${S.mistakes.length - nNotes})</option>
+            <option value="notes" ${f.src === 'notes' ? 'selected' : ''}>Notes quizzes (${nNotes})</option>
+            ${quizNotes.map(n => `<option value="note:${n.id}" ${f.src === 'note:' + n.id ? 'selected' : ''}>Notes quiz: ${esc(n.title)} (${S.mistakes.filter(m => m.noteId === n.id).length})</option>`).join('')}</select></div>
           <div class="field"><label for="mf-type">Why</label><select id="mf-type"><option value="">All reasons</option>${TYPE_KEYS.map(k => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${TYPES[k].label}</option>`).join('')}<option value="none" ${f.type === 'none' ? 'selected' : ''}>Reason not set</option></select></div>
         </div>
         <div class="list">${list.length ? list.map(mistakeCard).join('') : '<p class="hint">No mistakes match these filters.</p>'}</div>`
@@ -1747,7 +1764,7 @@ function viewMistakes(){
 }
 function mistakeCard(m){
   return `<article class="mcard">
-    <div class="meta">${esc(m.subject)} · ${esc(m.topic)} · ${ago(m.date)} ${typeChip(m.type)} ${m.example ? '<span class="chip">Example</span>' : ''}</div>
+    <div class="meta">${esc(m.subject)} · ${esc(m.topic)} · ${ago(m.date)} ${typeChip(m.type)} ${isNotesMistake(m) ? '<span class="chip">Notes quiz</span>' : ''} ${m.example ? '<span class="chip">Example</span>' : ''}</div>
     <p class="q">${esc(m.q)}</p>
     ${m.img ? `<img class="qimg" src="${m.img}" alt="Photo of this question">` : m.hadPhoto ? '<p class="hint">The photo for this mistake was only kept until you left the page.</p>' : ''}
     <div class="ans">${!m.example && m.mine ? `<div class="wrong"><h4>You wrote</h4><p>${esc(m.mine)}</p></div>` : ''}
@@ -2027,7 +2044,7 @@ document.addEventListener('click', e => {
         const text = `${q.prompt}${q.statement ? `\n“${q.statement}”` : ''}${q.kind !== 'tf' ? '\nOptions: ' + q.options.join(' / ') : ''}`;
         if (!S.mistakes.some(m => m.q === text)){
           S.mistakes.unshift({ id:uid(), date:Date.now(), subject:n?.subject || S.subjects[0], topic:String(q.section).slice(0, 60), q:text, mine:Q.picked,
-            correct:`${q.correct}. From your notes (${n?.title || 'note'}): “${q.src}”`, type:'memory', fromNotes:true });
+            correct:`${q.correct}. From your notes (${n?.title || 'note'}): “${q.src}”`, type:'memory', fromNotes:true, noteId:Q.noteId });
           Q.added = (Q.added || 0) + 1;
         }
       }
@@ -2156,6 +2173,7 @@ document.addEventListener('change', e => {
   if (id === 'log-type'){ S.logDraft.type = t.value; render(); document.getElementById('log-type')?.focus(); }
   if (t.dataset.mtype){ const m = S.mistakes.find(x => x.id === t.dataset.mtype); if (m){ m.type = t.value; render(); document.getElementById('mt-' + m.id)?.focus(); } }
   if (id === 'mf-subject'){ S.mFilter.subject = t.value; render(); document.getElementById('mf-subject')?.focus(); }
+  if (id === 'mf-src'){ S.mFilter.src = t.value; render(); document.getElementById('mf-src')?.focus(); }
   if (id === 'mf-type'){ S.mFilter.type = t.value; render(); document.getElementById('mf-type')?.focus(); }
   if (id === 'rev-note'){ S.quizNote = t.value; }
   if (id === 'mistake-subject'){ S.mistakeSubject = t.value; render(); document.getElementById('mistake-subject')?.focus(); }
