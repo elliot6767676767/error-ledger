@@ -1327,12 +1327,12 @@ function quizView(){
   const weak = Object.entries(bySec).filter(([, v]) => v.missed).sort((a, b) => b[1].missed / b[1].total - a[1].missed / a[1].total || b[1].missed - a[1].missed);
   return `${bar}<section class="panel">
       <div><p class="steps">Quiz finished</p><h1>${score} / ${Q.answers.length}</h1>
-        <p class="hint">${missed.length ? `You missed ${missed.length}. Revise the parts below, then try another quiz.` : 'Perfect score. Try another quiz with different questions.'}</p></div>
+        <p class="hint">${missed.length ? `You missed ${missed.length}. ${Q.added ? `${Q.added === 1 ? 'It was' : `${Q.added} were`} added to Mistakes. ` : 'They are already in Mistakes. '}Revise the parts below, then try another quiz.` : 'Perfect score. Try another quiz with different questions.'}</p></div>
       ${weak.length ? `<div><h2>Where to revise more</h2><ul class="revise-list">${weak.map(([sec, v]) => `<li>
           <span><b>${esc(sec)}</b><span class="hint"> · missed ${v.missed} of ${v.total}</span></span>
           <button class="btn ghost sm" type="button" data-act="quiz-goto" data-section="${esc(sec)}">Read this part</button></li>`).join('')}</ul></div>` : ''}
       <div class="actions">
-        ${missed.length ? `<button class="btn" type="button" data-act="quiz-save-missed" ${Q.saved ? 'disabled' : ''}>${Q.saved ? 'Added to Mistakes' : `Add ${missed.length} missed to Mistakes`}</button>` : ''}
+        ${missed.length ? `<button class="btn" type="button" data-tab="mistakes">See them in Mistakes</button>` : ''}
         <button class="btn ghost" type="button" data-act="quiz-again">Try another quiz</button>
       </div>
     </section>
@@ -2020,7 +2020,18 @@ document.addEventListener('click', e => {
       if (!Object.keys(S.errors).length) S.view = 'pick';
       render(); break;
     case 'quiz-start': startNoteQuiz(id); break;
-    case 'quiz-pick': if (S.quiz && S.quiz.picked == null){ const q = S.quiz.qs[S.quiz.i]; S.quiz.picked = q.options[+btn.dataset.i]; S.quiz.answers.push({ q, answer: S.quiz.picked }); render(); } break;
+    case 'quiz-pick': if (S.quiz && S.quiz.picked == null){
+      const Q = S.quiz, q = Q.qs[Q.i]; Q.picked = q.options[+btn.dataset.i]; Q.answers.push({ q, answer: Q.picked });
+      if (Q.picked !== q.correct){ // wrong answers go straight to Mistakes
+        const n = S.notes.find(x => x.id === Q.noteId);
+        const text = `${q.prompt}${q.statement ? `\n“${q.statement}”` : ''}${q.kind !== 'tf' ? '\nOptions: ' + q.options.join(' / ') : ''}`;
+        if (!S.mistakes.some(m => m.q === text)){
+          S.mistakes.unshift({ id:uid(), date:Date.now(), subject:n?.subject || S.subjects[0], topic:String(q.section).slice(0, 60), q:text, mine:Q.picked,
+            correct:`${q.correct}. From your notes (${n?.title || 'note'}): “${q.src}”`, type:'memory', fromNotes:true });
+          Q.added = (Q.added || 0) + 1;
+        }
+      }
+      render(); } break;
     case 'quiz-next': if (S.quiz){ S.quiz.i++; S.quiz.picked = null; render(); window.scrollTo({ top:0 }); } break;
     case 'quiz-again': startNoteQuiz(S.quiz.noteId); break;
     case 'quiz-close': S.reading = S.quiz?.noteId || null; S.quiz = null; render(); break;
