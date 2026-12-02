@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Error Ledger</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='1' y='1' width='34' height='34' rx='9' fill='%23141c33'/%3E%3Cpath d='M9 11.5h18M9 18h18M9 24.5h8' stroke='%23ffffff' stroke-opacity='.4' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3Cpath d='M7.5 13.5 L25 9.5' stroke='%23e0344d' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M19.5 24.5l3.5 3.5 6.5-8' stroke='%23f7dc55' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
 <meta name="description" content="Log the questions you get wrong, revise them, and keep your study pet alive.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -312,7 +313,7 @@ label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
   .reader h3{break-after:avoid}
 }
 .qstatement{font-size:1.25rem; font-weight:700; line-height:1.4}
-.qopts{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px}
+.qopts{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px}
 .qopt{border:1.5px solid var(--line); background:var(--surface); border-radius:12px; padding:12px 14px; font-weight:700; text-align:left; cursor:pointer; color:var(--ink)}
 .qopt:hover:not(:disabled){border-color:var(--blue)}
 .qopt:disabled{cursor:default}
@@ -967,7 +968,7 @@ function viewDashboard(){
       ${h === 0 ? `<p class="banner">${esc(nm)} has died. Finish a ${rescueN()}-card rescue session within 24 hours to bring them back.</p>`
         : `<p class="hint">${S.studiedToday ? 'You studied today. Come back tomorrow to keep your streak.' : S.streak ? "Do a review session today or you'll lose your streak." : 'Finish a review session to start a streak.'} With no studying, ${esc(nm)} dies in ${daysLeft(h)} day${daysLeft(h) === 1 ? '' : 's'}.</p>`}
       <div class="actions">
-        ${h === 0 ? '<button class="btn" type="button" data-act="start-rescue">Start rescue session</button>' : '<button class="btn" type="button" data-act="start-review">Start a review session</button>'}
+        ${h === 0 ? '<button class="btn" type="button" data-act="start-rescue">Start rescue session</button>' : '<button class="btn" type="button" data-act="go-revise">Revise now</button>'}
         <button class="btn ghost" type="button" data-act="go-log">Log a mistake</button>
       </div>
       ${store.owner || S.forceOwner ? `<div class="panel tt">
@@ -1117,6 +1118,21 @@ const typing = {};      // file path -> progress (0-100) or 'error' while a file
 const localBlobs = {};  // files picked during this visit, so they don't need downloading again
 let tessReady = null;
 const loadTesseract = () => tessReady ||= loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+// Join lines that were broken mid-sentence (PDFs wrap lines), including bullet points that run onto the next line
+function fixWraps(text){
+  const out = [];
+  for (const raw of String(text || '').replace(/\r/g, '').split('\n')){
+    const l = raw.trim();
+    if (!l){ if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
+    let k = out.length - 1; while (k >= 0 && out[k] === '') k--;
+    const prev = k >= 0 ? out[k] : null;
+    const continues = prev && !prev.startsWith('## ') && !/[.!?:]["”’)]?$/.test(prev)
+      && /^[a-z(“"'‘]/.test(l) && !l.startsWith('- ');
+    if (continues){ out.length = k + 1; out[k] = prev.endsWith('-') ? prev.slice(0, -1) + l : prev + ' ' + l; }
+    else out.push(l);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 // Pull the text out of a PDF, keeping headings, paragraphs and bullet points
 async function pdfText(blob){
   await loadPdfJs();
@@ -1145,7 +1161,7 @@ async function pdfText(blob){
     });
     out.push('');
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return fixWraps(out.join('\n'));
 }
 // Read the text in a photo (works best on printed or neat writing)
 async function imageText(blob, subject, onProgress){
@@ -1175,6 +1191,7 @@ async function typeOutFile(noteId, i){
 }
 // Turn typed-out text into headings, paragraphs and lists
 function renderTyped(text){
+  text = fixWraps(text);
   const out = []; let para = [], list = [];
   const flushP = () => { if (para.length){ out.push(`<p>${esc(para.reduce((a, l) => a.endsWith('-') ? a.slice(0, -1) + l : a ? a + ' ' + l : l, ''))}</p>`); para = []; } };
   const flushL = () => { if (list.length){ out.push(`<ul>${list.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`); list = []; } };
@@ -1193,63 +1210,91 @@ function renderTyped(text){
 const secId = t => 'sec-' + [...String(t)].reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0).toString(36);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const CAPS = /(?<=\s)([A-Z][\w'’-]+(?:\s[A-Z][\w'’-]+)*)/g;
-// Split a note into sentences and "Term: meaning" lines, remembering which section each came from
+// Split a note into whole sentences and "Term: meaning" lines, remembering which section each came from
 function noteSource(n){
   const parts = [...(n.body ? [{ name:'Your notes', text:n.body }] : []), ...(n.files || []).filter(f => f.text).map(f => ({ name:f.name, text:f.text }))];
   const sents = [], defs = [];
   for (const p of parts){
     let section = p.name, buf = [];
     const paras = [], flush = () => { if (buf.length){ paras.push({ section, text: buf.join(' ') }); buf = []; } };
-    for (const raw of p.text.split('\n')){
+    for (const raw of fixWraps(p.text).split('\n')){
       const l = raw.trim();
       if (l.startsWith('## ')){ flush(); section = l.slice(3); continue; }
       if (!l){ flush(); continue; }
       const line = l.replace(/^- /, '');
-      const dm = line.match(/^([^:.!?]{2,40}):\s+(.{8,200})$/);
-      if (dm) defs.push({ section, term: dm[1].trim(), def: dm[2].trim(), src: line });
+      const dm = line.match(/^([A-Z][^:.!?]{1,38}):\s+([A-Z].{8,200})$/);
+      if (dm && dm[1].split(' ').length <= 5) defs.push({ section, term: dm[1].trim(), def: dm[2].trim().replace(/\.$/, ''), src: line });
       if (l.startsWith('- ')){ flush(); paras.push({ section, text: line }); } else buf.push(l);
     }
     flush();
     for (const pa of paras) for (const s of pa.text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/)){
-      const t = s.trim(); if (t.length >= 25 && t.length <= 220) sents.push({ section: pa.section, text: t });
+      const t = s.trim(), words = t.split(/\s+/).length;
+      // Only whole sentences: starts with a capital or number, ends with a full stop, a sensible length
+      if (/^[A-Z0-9"“]/.test(t) && /[.!?]["”]?$/.test(t) && words >= 6 && words <= 40 && !/^(page|source|figure|table)\b/i.test(t)) sents.push({ section: pa.section, text: t });
     }
   }
   return { sents, defs };
 }
-// Make a false version of a sentence by changing one number, year or name
-function makeFalse(s, pool){
-  const num = s.match(/\b(\d{1,4})(%?)/);
-  if (num){
-    const v = +num[1], r = 1 + Math.floor(Math.random() * 3);
-    const nv = num[2] === '%' ? (v > 50 ? v - 10 : v + 10) : (v >= 1000 && v <= 2100) ? v + (Math.random() < .5 ? -r : r) : (v > 5 ? v - r : v + r);
-    if (nv !== v && nv >= 0){ const right = num[1] + num[2], wrong = nv + num[2];
-      return { text: s.slice(0, num.index) + wrong + s.slice(num.index + right.length), right, wrong }; }
-  }
-  const pick = shuffle([...s.matchAll(CAPS)].map(m => ({ w:m[1], i:m.index })))[0];
-  if (pick){
-    const rep = shuffle(pool.filter(p => p !== pick.w && !s.includes(p)))[0];
-    if (rep) return { text: s.slice(0, pick.i) + rep + s.slice(pick.i + pick.w.length), right: pick.w, wrong: rep };
-  }
+const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
+// Things worth asking about in a sentence, most useful first
+const FACT_PATTERNS = [
+  { kind:'date', re: new RegExp(`\\b\\d{1,2} (?:${MONTHS}) \\d{4}\\b`) },
+  { kind:'date', re: new RegExp(`\\b(?:${MONTHS}) \\d{4}\\b`) },
+  { kind:'pct',  re: /\b\d{1,3}(?:\.\d)?%/ },
+  { kind:'year', re: /\b(1[5-9]\d\d|20\d\d)\b/ },
+  { kind:'num',  re: /\b\d+(?:\.\d+)?(?= ?(?:km|m|cm|kg|g|years?|people|days?|hours?|minutes?|per cent|million|thousand)\b)/ },
+];
+// Whole capitalised names ("Tunku Abdul Rahman", not just "Abdul Rahman"), never the sentence's first word
+const NAME_RE = /(?:^|[\s(“"])((?:[A-Z][\w'’-]+)(?:\s(?:of\s|the\s)?[A-Z][\w'’-]+){0,3})/g;
+function findFact(s){
+  for (const p of FACT_PATTERNS){ const m = s.match(p.re); if (m && m[0].length < 40) return { kind:p.kind, text:m[0], index:m.index }; }
+  for (const m of s.matchAll(NAME_RE)){ const i = m.index + m[0].length - m[1].length; if (i > 0 && m[1].length < 40) return { kind:'name', text:m[1], index:i }; }
   return null;
+}
+// Wrong options of the same kind (other dates, numbers or names from your notes, or nearby values)
+function distractors(fact, pool){
+  const same = shuffle([...new Set(pool.filter(f => f.kind === fact.kind && f.text !== fact.text).map(f => f.text))]);
+  const out = same.slice(0, 3);
+  const nudge = () => {
+    const m = fact.text.match(/\d+(?:\.\d+)?/); if (!m) return null;
+    const v = +m[0], isYear = v >= 1500 && v <= 2100, step = isYear ? ri(1, 6) : fact.kind === 'pct' ? pickOne([5, 10, 15, 20]) : Math.max(1, Math.round(v * pickOne([0.2, 0.3, 0.5])));
+    const nv = Math.random() < .5 ? v + step : Math.max(0, v - step);
+    return nv === v ? null : fact.text.replace(m[0], String(nv));
+  };
+  for (let t = 0; out.length < 3 && t < 20; t++){ const d = fact.kind === 'name' ? null : nudge(); if (d && d !== fact.text && !out.includes(d)) out.push(d); }
+  return out;
 }
 function buildNoteQuiz(n){
   const { sents, defs } = noteSource(n);
-  const pool = [...new Set(sents.flatMap(s => [...s.text.matchAll(CAPS)].map(m => m[1])))];
-  const terms = [...new Set(defs.map(d => d.term))];
+  const facts = sents.map(s => ({ s, f: findFact(s.text) })).filter(x => x.f);
+  const pool = facts.map(x => x.f);
   const qs = [];
-  for (const d of shuffle([...defs]).slice(0, 4)){
-    const others = shuffle(terms.filter(t => t !== d.term)).slice(0, 3);
-    if (others.length < 3) others.push(...shuffle(pool.filter(p => p !== d.term && !others.includes(p))).slice(0, 3 - others.length));
-    if (!others.length) continue;
-    qs.push({ kind:'def', prompt:'Which term matches this definition?', statement:`_____: ${d.def}`, options: shuffle([d.term, ...others]),
-      correct: d.term, explain:`The term being defined is "${d.term}".`, src: d.src, section: d.section });
+  // "What does X mean?" / "Which term means…?" from Term: meaning lines
+  const defList = defs.map(d => d.def);
+  for (const d of shuffle([...defs]).slice(0, 3)){
+    const wrongDefs = shuffle(defList.filter(x => x !== d.def)).slice(0, 3);
+    const wrongTerms = shuffle(defs.map(x => x.term).filter(t => t !== d.term)).slice(0, 3);
+    if (Math.random() < .5 && wrongDefs.length >= 2)
+      qs.push({ kind:'mean', prompt:`What does “${d.term}” mean?`, statement:'', options: shuffle([d.def, ...wrongDefs]), correct:d.def, explain:`“${d.term}” means: ${d.def}.`, src:d.src, section:d.section });
+    else if (wrongTerms.length >= 2)
+      qs.push({ kind:'def', prompt:'Which term matches this meaning?', statement:d.def, options: shuffle([d.term, ...wrongTerms]), correct:d.term, explain:`The term is “${d.term}”.`, src:d.src, section:d.section });
   }
-  for (const s of shuffle(sents.filter(s => !defs.some(d => d.src === s.text)))){
+  // Fill in the blank: a date, number or key name from a whole sentence
+  for (const { s, f } of shuffle(facts)){
+    if (qs.length >= 8) break;
+    const wrong = distractors(f, pool); if (wrong.length < 2) continue;
+    const blanked = s.text.slice(0, f.index) + '_____' + s.text.slice(f.index + f.text.length);
+    const ask = f.kind === 'date' || f.kind === 'year' ? 'When was it? Fill in the blank.' : f.kind === 'name' ? 'Who or what is missing? Fill in the blank.' : 'Fill in the missing number.';
+    qs.push({ kind:'blank', prompt:ask, statement:blanked, options: shuffle([f.text, ...wrong]), correct:f.text, explain:`The answer is “${f.text}”.`, src:s.text, section:s.section });
+  }
+  // A few true or false questions, with one fact changed in the false ones
+  for (const { s, f } of shuffle(facts)){
     if (qs.length >= 10) break;
-    const f = Math.random() < .5 ? makeFalse(s.text, pool) : null;
-    qs.push(f
-      ? { kind:'tf', prompt:'True or false?', statement:f.text, options:['True','False'], correct:'False', explain:`It should say "${f.right}", not "${f.wrong}".`, src:s.text, section:s.section }
-      : { kind:'tf', prompt:'True or false?', statement:s.text, options:['True','False'], correct:'True', explain:'This matches your notes.', src:s.text, section:s.section });
+    if (qs.some(q => q.src === s.text)) continue;
+    const wrong = distractors(f, pool)[0];
+    if (wrong && Math.random() < .6)
+      qs.push({ kind:'tf', prompt:'True or false?', statement: s.text.slice(0, f.index) + wrong + s.text.slice(f.index + f.text.length), options:['True','False'], correct:'False', explain:`It should say “${f.text}”, not “${wrong}”.`, src:s.text, section:s.section });
+    else qs.push({ kind:'tf', prompt:'True or false?', statement:s.text, options:['True','False'], correct:'True', explain:'This is exactly what your notes say.', src:s.text, section:s.section });
   }
   return shuffle(qs);
 }
@@ -1264,7 +1309,7 @@ function quizView(){
       <p class="steps">Question ${Q.i + 1} of ${Q.qs.length}</p>
       <div class="prog" aria-hidden="true"><i style="width:${Math.round(Q.i / Q.qs.length * 100)}%"></i></div>
       <h2>${q.prompt}</h2>
-      <p class="qstatement">“${esc(q.statement)}”</p>
+      ${q.statement ? `<p class="qstatement">“${esc(q.statement)}”</p>` : ''}
       <div class="qopts" role="group" aria-label="Answers">${q.options.map((o, i) => `<button type="button" class="qopt${picked != null ? (o === q.correct ? ' right' : o === picked ? ' wrong' : '') : ''}" data-act="quiz-pick" data-i="${i}" ${picked != null ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
       ${picked != null ? `<div class="fb ${picked === q.correct ? 'correct' : 'incorrect'}" role="status">
           <b class="${picked === q.correct ? 'correct' : 'incorrect'}">${picked === q.correct ? 'Correct' : 'Not quite'}</b>
@@ -1289,7 +1334,7 @@ function quizView(){
       </div>
     </section>
     ${missed.length ? `<section class="panel"><h2>Review what you missed</h2><ul class="missed">${missed.map(a => `<li>
-        <p class="qtitle">${a.q.prompt}<br>“${esc(a.q.statement)}”</p>
+        <p class="qtitle">${esc(a.q.prompt)}${a.q.statement ? `<br>“${esc(a.q.statement)}”` : ''}</p>
         <p>You answered <span class="bad">${esc(a.answer)}</span> · Correct: <span class="good">${esc(a.q.correct)}</span></p>
         <p>${esc(a.q.explain)}</p>
         <p class="quote">From your notes: “${esc(a.q.src)}”</p></li>`).join('')}</ul></section>` : ''}`;
@@ -1343,16 +1388,23 @@ function readerView(n){
 /* ---------- Revise ---------- */
 function viewRevise(){
   if (R) return `<section class="panel">${renderReview()}</section>`;
-  const h = health(), waiting = S.mistakes.length;
+  const h = health();
   const qs = S.quizSubject || S.subjects[0];
+  const mineSubjects = [...new Set(S.mistakes.map(m => m.subject))];
+  const ms = mineSubjects.includes(S.mistakeSubject) ? S.mistakeSubject : '';
+  const mineCount = S.mistakes.filter(m => !ms || m.subject === ms).length;
   return `<section class="panel">
-      <div><h1>Revise</h1><p class="hint">${S.sample ? 'Answer on paper, upload a photo of your work, and Claude checks it.' : 'Answer on paper, then check your answer and rate how well you knew it.'} ${waiting ? `${waiting} of your mistakes come first.` : ''}</p></div>
+      <div><h1>Revise</h1><p class="hint">${S.sample ? 'Answer on paper, upload a photo of your work, and Claude checks it.' : 'Answer on paper, then check your answer and rate how well you knew it.'} Questions you get wrong are added to Mistakes.</p></div>
       ${h === 0 ? `<p class="banner">${esc(petName())} has died. Only a rescue session (${rescueN()} cards) can bring them back.</p>
         <div class="actions"><button class="btn" type="button" data-act="start-rescue">Start rescue session</button></div>`
       : `<div class="opt-cards">
-          <div class="opt"><h3>Review session</h3><p class="hint">${sessionN()} questions: your own mistakes first, then questions from all your subjects. Feeds ${esc(petName())} +${sessionGain(0)} health.</p>
-            <button class="btn" type="button" data-act="start-review">Start review</button></div>
-          <div class="opt"><h3>Subject quiz</h3><p class="hint">5 questions from one subject, or one topic from your ${esc(S.level)} syllabus.</p>
+          <div class="opt"><h3>Review my mistakes</h3>
+            ${S.mistakes.length ? `<p class="hint">Only the questions you got wrong before${ms ? ` in ${esc(ms)}` : ''}: ${mineCount} to go through, up to ${sessionN()} per session. Feeds ${esc(petName())} +${sessionGain(0)} health.</p>
+              <div class="field"><label for="mistake-subject">Subject</label><select id="mistake-subject"><option value="">All my mistakes (${S.mistakes.length})</option>
+                ${mineSubjects.map(s => `<option value="${esc(s)}" ${s === ms ? 'selected' : ''}>${esc(s)} (${S.mistakes.filter(m => m.subject === s).length})</option>`).join('')}</select></div>
+              <button class="btn" type="button" data-act="start-mistakes">Review my mistakes</button>`
+            : `<p class="hint">No mistakes yet. Upload one in Mistakes, or take a subject quiz: anything you get wrong is saved there.</p>`}</div>
+          <div class="opt"><h3>Subject quiz</h3><p class="hint">Questions from one subject only, or one topic from your ${esc(S.level)} syllabus. Feeds ${esc(petName())} +${sessionGain(0)} health.</p>
             <div class="field"><label for="quiz-subject">Subject</label><select id="quiz-subject">${S.subjects.map(s => `<option ${s === qs ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
             ${(() => { const t = topicsFor(S.level, qs); return t
               ? `<div class="field"><label for="quiz-topic">Topic</label><select id="quiz-topic"><option value="">All ${esc(S.level)} topics</option>
@@ -1364,18 +1416,113 @@ function viewRevise(){
         <p class="hint">Questions follow the Singapore MOE syllabus for ${esc(S.level)}: only topics you've been taught by now.</p>`}
     </section>`;
 }
-function buildDeck(subject){
+/* ---------- Practice questions made fresh each time ---------- */
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const sgn = n => n < 0 ? `− ${-n}` : `+ ${n}`;
+const tidyX = s => s.replace(/([+−]) 1x/g, '$1 x');
+const num = n => String(+n.toFixed(2));
+// Each entry: subject, levels, syllabus topic, likely mistake type, and make() → [question, answer]
+const GENERATORS = [
+  // Math: primary
+  { subject:'Math', lv:'P1-P2', topic:'Addition and subtraction', type:'careless', make(){ const a = ri(12, 79), b = ri(11, 20); return Math.random() < .5 ? [`What is ${a} + ${b}?`, String(a + b)] : [`What is ${a + b} − ${b}?`, String(a)]; } },
+  { subject:'Math', lv:'P2-P4', topic:'Multiplication and division', type:'memory', make(){ const a = ri(2, 12), b = ri(2, 12); return Math.random() < .5 ? [`What is ${a} × ${b}?`, String(a * b)] : [`What is ${a * b} ÷ ${a}?`, String(b)]; } },
+  { subject:'Math', lv:'P3-P4', topic:'Numbers to 10 000', type:'careless', make(){ const a = ri(1200, 6999), b = ri(1100, 2999); return Math.random() < .5 ? [`What is ${a} + ${b}?`, String(a + b)] : [`What is ${a + b} − ${a}?`, String(b)]; } },
+  { subject:'Math', lv:'P3-P6', topic:'Area and perimeter', type:'concept', make(){ const l = ri(4, 20), w = ri(2, 12); return Math.random() < .5 ? [`A rectangle is ${l} cm long and ${w} cm wide. What is its perimeter?`, `${2 * (l + w)} cm`] : [`A rectangle is ${l} cm long and ${w} cm wide. What is its area?`, `${l * w} cm²`]; } },
+  { subject:'Math', lv:'P4-P6', topic:'Fraction of a set', type:'method', make(){ const d = pickOne([3, 4, 5, 6, 8]), n = ri(1, d - 1), k = ri(3, 12); return [`What is ${n}/${d} of ${d * k}?`, String(n * k)]; } },
+  { subject:'Math', lv:'P4-P5', topic:'Decimals', type:'careless', make(){ const a = ri(11, 99) / 10, b = ri(11, 99) / 100; return [`What is ${a} + ${b}?`, num(a + b)]; } },
+  { subject:'Math', lv:'P5-S2', topic:'Percentage', type:'misread', make(){ const p = pickOne([10, 15, 20, 25, 30, 40]), price = ri(2, 20) * 10, off = price * p / 100; return Math.random() < .5 ? [`A bag costs $${price}. It is sold at a ${p}% discount. What is the sale price?`, `$${num(price - off)}`] : [`What is ${p}% of ${price}?`, num(off)]; } },
+  { subject:'Math', lv:'P5-S1', topic:'Ratio', type:'method', make(){ const a = ri(1, 5), b = ri(1, 5), k = ri(2, 12); return [`Share $${(a + b) * k} between Ali and Ben in the ratio ${a} : ${b}. How much does Ben get?`, `$${b * k}`]; } },
+  { subject:'Math', lv:'P5-P6', topic:'Average', type:'careless', make(){ const avg = ri(20, 60), d = [ri(1, 9), ri(1, 9), ri(1, 9)]; const nums = [avg - d[0], avg + d[0], avg - d[1] - d[2], avg + d[1] + d[2]]; return [`Find the average of ${shuffle(nums).join(', ')}.`, String(avg)]; } },
+  { subject:'Math', lv:'P5-P6', topic:'Volume of cubes and cuboids', type:'method', make(){ const l = ri(2, 12), w = ri(2, 10), h = ri(2, 9); return [`Find the volume of a cuboid ${l} cm by ${w} cm by ${h} cm.`, `${l * w * h} cm³`]; } },
+  { subject:'Math', lv:'P6-S1', topic:'Speed', type:'method', make(){ const v = ri(4, 18) * 5, t = ri(2, 5); return pickOne([[`A car travels at ${v} km/h for ${t} hours. How far does it travel?`, `${v * t} km`], [`A car travels ${v * t} km in ${t} hours. What is its average speed?`, `${v} km/h`]]); } },
+  { subject:'Math', lv:'P6-S1', topic:'Algebra (simple expressions and equations)', type:'concept', make(){ const x = ri(2, 12), a = ri(2, 9), b = ri(1, 20); return [`Solve ${a}x + ${b} = ${a * x + b}.`, `x = ${x}`]; } },
+  // Math: secondary
+  { subject:'Math', lv:'S1-S2', topic:'Linear equations', type:'careless', make(){ const x = ri(-9, 12), a = ri(2, 9), b = ri(-20, 20) || 5; return [`Solve ${a}x ${sgn(b)} = ${a * x + b}.`, `x = ${x}`]; } },
+  { subject:'Math', lv:'S1-S2', topic:'Prime factorisation, HCF and LCM', type:'method', make(){ const g = pickOne([2, 3, 4, 5, 6]), a = g * pickOne([2, 3, 5, 7]), b = g * pickOne([4, 9, 11, 13].filter(x => x !== a / g)); const h = (x, y) => y ? h(y, x % y) : x; return Math.random() < .5 ? [`Find the HCF of ${a} and ${b}.`, String(h(a, b))] : [`Find the LCM of ${a} and ${b}.`, String(a * b / h(a, b))]; } },
+  { subject:'Math', lv:'S2-S4', topic:'Expansion and factorisation of quadratics', type:'method', make(){ const p = ri(-8, 8) || 1, q = ri(-8, 8) || 2, B = p + q, C = p * q; const quad = tidyX(`x² ${B ? sgn(B) + 'x ' : ''}${sgn(C)}`); return Math.random() < .5 ? [`Expand (x ${sgn(p)})(x ${sgn(q)}).`, quad] : [`Solve ${quad} = 0.`, p === q ? `x = ${-p}` : `x = ${-p} or x = ${-q}`]; } },
+  { subject:'Math', lv:'S2-S3', topic:"Pythagoras' theorem", type:'memory', make(){ const [a, b, c] = pickOne([[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [6, 8, 10], [9, 12, 15], [12, 16, 20]]); return Math.random() < .5 ? [`A right-angled triangle has shorter sides ${a} cm and ${b} cm. Find the longest side.`, `${c} cm`] : [`A right-angled triangle has a longest side of ${c} cm and one side of ${a} cm. Find the third side.`, `${b} cm`]; } },
+  { subject:'Math', lv:'S2-S4', topic:'Probability of single events', type:'concept', make(){ const r = ri(2, 7), b = ri(2, 7), g = ri(1, 5); return [`A bag has ${r} red, ${b} blue and ${g} green balls. One ball is picked at random. What is the probability it is blue?`, `${b}/${r + b + g}`]; } },
+  { subject:'Math', lv:'S3-S4', topic:'Indices and standard form', type:'memory', make(){ const m = ri(2, 7), n = ri(2, 7); return pickOne([[`Simplify a^${m} × a^${n}.`, `a^${m + n}`], [`Simplify (a^${m})^${n}.`, `a^${m * n}`], [`Simplify a^${m + n} ÷ a^${n}.`, `a^${m}`]]); } },
+  { subject:'Math', lv:'S3-S4', topic:'Coordinate geometry', type:'careless', make(){ const x1 = ri(-5, 3), y1 = ri(-5, 5), dx = pickOne([1, 2, 3, 4]), m = ri(-4, 4); return [`Find the gradient of the line through (${x1}, ${y1}) and (${x1 + dx}, ${y1 + m * dx}).`, String(m)]; } },
+  { subject:'Math', lv:'S3-S4', topic:'Linear inequalities', type:'concept', make(){ const a = ri(2, 6), x = ri(-5, 8), b = ri(1, 15); return [`Solve −${a}x + ${b} > ${-a * x + b}.`, `x < ${x}`]; } },
+  // Math: JC
+  { subject:'Math', lv:'JC1-JC2', topic:'Differentiation and applications', type:'method', make(){ const a = ri(2, 9), n = ri(2, 6); return [`Differentiate y = ${a}x^${n} with respect to x.`, `dy/dx = ${a * n}x${n - 1 === 1 ? '' : '^' + (n - 1)}`]; } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Integration techniques', type:'method', make(){ const n = ri(1, 5), a = (n + 1) * ri(1, 4); return [`Find ∫ ${a}x${n === 1 ? '' : '^' + n} dx.`, `${a / (n + 1) === 1 ? '' : a / (n + 1)}x^${n + 1} + C`]; } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Sequences and series', type:'careless', make(){ const a = ri(1, 9), d = ri(2, 6), n = ri(8, 20); return [`Find the sum of the first ${n} terms of ${a} + ${a + d} + ${a + 2 * d} + …`, String(n * (2 * a + (n - 1) * d) / 2)]; } },
+  // Physics
+  { subject:'Physics', lv:'S3-JC2', topic:'Kinematics (speed, velocity, acceleration, graphs)', type:'method', make(){ const u = ri(0, 10), a = ri(1, 5), t = ri(2, 8); return Math.random() < .5 ? [`A car speeds up from ${u} m/s to ${u + a * t} m/s in ${t} s. What is its acceleration?`, `${a} m/s²`] : [`A runner covers ${a * t * 10} m in ${t * 10} s. What is the average speed?`, `${a} m/s`]; } },
+  { subject:'Physics', lv:'S3-JC2', topic:'Physical quantities, units and measurement', type:'careless', make(){ const v = pickOne([18, 36, 54, 72, 90, 108]); return Math.random() < .5 ? [`Convert ${v} km/h to m/s.`, `${v / 3.6} m/s`] : [`A block has a mass of ${v * 2} g and a volume of ${v / 9 * 2} cm³. What is its density?`, `${num(v * 2 / (v / 9 * 2))} g/cm³`]; } },
+  { subject:'Physics', lv:'S3-JC2', topic:"Dynamics (Newton's laws)", type:'concept', make(){ const m = ri(2, 10), a = ri(1, 6); return Math.random() < .5 ? [`What resultant force gives a ${m} kg trolley an acceleration of ${a} m/s²?`, `${m * a} N`] : [`What is the weight of a ${m} kg mass? (g = 10 N/kg)`, `${m * 10} N`]; } },
+  { subject:'Physics', lv:'S3-JC2', topic:'Energy, work and power', type:'method', make(){ const m = ri(1, 8), v = ri(2, 10), F = ri(2, 20) * 5, d = ri(2, 12); return pickOne([[`Find the kinetic energy of a ${m} kg ball moving at ${v} m/s.`, `${m * v * v / 2} J`], [`A ${F} N force pushes a box ${d} m. How much work is done?`, `${F * d} J`]]); } },
+  { subject:'Physics', lv:'S3-S4', topic:'Pressure', type:'memory', make(){ const F = ri(2, 20) * 10, A = pickOne([0.5, 2, 4, 5, 10]); return [`A force of ${F} N acts on an area of ${A} m². What is the pressure?`, `${num(F / A)} Pa`]; } },
+  { subject:'Physics', lv:'S4-JC2', topic:'Current electricity and D.C. circuits', type:'method', make(){ const I = pickOne([0.5, 1, 1.5, 2, 3]), R = ri(2, 12); return Math.random() < .5 ? [`A ${R} Ω resistor has a current of ${I} A through it. What is the voltage across it?`, `${num(I * R)} V`] : [`Resistors of ${R} Ω and ${R + 4} Ω are in series. What is the total resistance?`, `${2 * R + 4} Ω`]; } },
+  { subject:'Physics', lv:'S4-JC2', topic:'General wave properties', type:'method', make(){ const f = ri(2, 20) * 10, l = pickOne([0.5, 1.5, 2, 3]); return [`A wave has a frequency of ${f} Hz and a wavelength of ${l} m. What is its speed?`, `${num(f * l)} m/s`]; } },
+  // Chemistry
+  { subject:'Chemistry', lv:'S3-JC2', topic:'The mole concept and stoichiometry', type:'careless', make(){ const [f, mr] = pickOne([['H₂O', 18], ['CO₂', 44], ['NaOH', 40], ['MgO', 40], ['CaCO₃', 100], ['H₂SO₄', 98], ['NH₃', 17], ['NaCl', 58.5]]), n = pickOne([0.5, 1, 2, 3, 0.25]); return Math.random() < .5 ? [`What is the relative molecular mass (Mr) of ${f}?`, String(mr)] : [`How many moles are in ${num(mr * n)} g of ${f}?`, `${n} mol`]; } },
+  { subject:'Chemistry', lv:'S3-S4', topic:'Atomic structure', type:'memory', make(){ const [el, p, m] = pickOne([['sodium', 11, 23], ['magnesium', 12, 24], ['aluminium', 13, 27], ['chlorine', 17, 35], ['oxygen', 8, 16], ['carbon', 6, 12], ['calcium', 20, 40]]); return pickOne([[`An atom of ${el} has ${p} protons and a nucleon number of ${m}. How many neutrons does it have?`, String(m - p)], [`How many electrons does a neutral ${el} atom have?`, String(p)]]); } },
+  { subject:'Chemistry', lv:'S3-S4', topic:'Acids, bases and salts', type:'memory', make(){ return pickOne([['Name the salt formed when hydrochloric acid reacts with sodium hydroxide.', 'Sodium chloride'], ['Name the salt formed when sulfuric acid reacts with copper(II) oxide.', 'Copper(II) sulfate'], ['Name the gas given off when an acid reacts with a carbonate.', 'Carbon dioxide'], ['Name the gas given off when an acid reacts with a metal like zinc.', 'Hydrogen'], ['What is the pH of a neutral solution?', '7'], ['What colour does universal indicator turn in a strong alkali?', 'Purple']]); } },
+  { subject:'Chemistry', lv:'S4-JC2', topic:'Organic chemistry (alkanes, alkenes, alcohols, carboxylic acids)', type:'memory', make(){ return pickOne([['What is the general formula of the alkanes?', 'CₙH₂ₙ₊₂'], ['Which test shows that a compound is an alkene?', 'It turns aqueous bromine from orange-brown to colourless'], ['Name the alkane with 3 carbon atoms.', 'Propane'], ['Name the functional group in ethanol.', 'Hydroxyl (−OH)']]); } },
+  // Science
+  { subject:'Science', lv:'P3-S2', topic:'States of matter', type:'memory', make(){ return pickOne([['What is the boiling point of pure water at sea level?', '100°C'], ['What is the melting point of pure ice?', '0°C'], ['Which state of matter has a definite volume but no definite shape?', 'Liquid'], ['What process turns water vapour into water droplets?', 'Condensation'], ['What process turns a liquid into a gas at its surface without boiling?', 'Evaporation']]); } },
+  { subject:'Science', lv:'P3-P6', topic:'Plant parts and their functions', type:'memory', make(){ return pickOne([['Which part of a plant takes in water from the soil?', 'The roots'], ['Which part of a plant carries water up to the leaves?', 'The stem (water-carrying tubes)'], ['Which gas do plants take in for photosynthesis?', 'Carbon dioxide'], ['Which gas is given out during photosynthesis?', 'Oxygen'], ['What green substance in leaves traps light?', 'Chlorophyll']]); } },
+  { subject:'Science', lv:'P5-S2', topic:'Electrical circuits', type:'concept', make(){ return pickOne([['In a series circuit, what happens to the other bulbs if one bulb blows?', 'They go out, because the circuit is broken'], ['In a parallel circuit, what happens to the other bulbs if one bulb blows?', 'They stay lit'], ['Name a material that conducts electricity.', 'Any metal, e.g. copper'], ['Name a material that is an electrical insulator.', 'e.g. plastic, rubber or wood']]); } },
+  { subject:'Science', lv:'P4-S2', topic:'Heat and temperature', type:'concept', make(){ return pickOne([['Why are cooking pots often made of metal?', 'Metal is a good conductor of heat'], ['Why do pot handles often have plastic or wooden grips?', 'They are poor conductors of heat, so they stay cool'], ['Does heat flow from a hotter object to a colder one, or the other way?', 'From hotter to colder']]); } },
+  // Biology
+  { subject:'Biology', lv:'S3-JC2', topic:'Cell structure and organisation', type:'memory', make(){ return pickOne([['Which part of the cell controls its activities?', 'The nucleus'], ['Where does aerobic respiration take place in a cell?', 'The mitochondria'], ['Name two structures found in plant cells but not animal cells.', 'Cell wall and chloroplasts (also a large vacuole)'], ['What does the cell membrane do?', 'Controls what enters and leaves the cell']]); } },
+  { subject:'Biology', lv:'S3-S4', topic:'Enzymes', type:'memory', make(){ return pickOne([['Which enzyme breaks down starch?', 'Amylase'], ['Which enzyme breaks down proteins?', 'Protease'], ['Which enzyme breaks down fats?', 'Lipase'], ['What happens to most enzymes at very high temperatures?', 'They are denatured and stop working']]); } },
+  { subject:'Biology', lv:'S3-S4', topic:'Transport in humans', type:'memory', make(){ return pickOne([['Which blood vessels carry blood away from the heart?', 'Arteries'], ['Which blood cells carry oxygen?', 'Red blood cells'], ['Which chamber of the heart pumps blood to the whole body?', 'The left ventricle']]); } },
+  // English
+  { subject:'English', lv:'P3-S4', topic:'Subject-verb agreement', type:'concept', make(){ const [s, c] = pickOne([['Neither of the girls ___ ready. (is / are)', 'is'], ['The list of items ___ on the table. (is / are)', 'is'], ['Each of the boys ___ a bag. (has / have)', 'has'], ['The teacher, together with her students, ___ going on the trip. (is / are)', 'is'], ['Either Tom or his friends ___ coming. (is / are)', 'are'], ['Mathematics ___ my favourite subject. (is / are)', 'is'], ['A number of students ___ absent today. (was / were)', 'were']]); return [`Choose the correct word:\n${s}`, c]; } },
+  { subject:'English', lv:'P1-S2', topic:'Tenses', type:'memory', make(){ const [s, c] = pickOne([['Yesterday, she ___ (write) a letter.', 'wrote'], ['They ___ (eat) dinner when the phone rang.', 'were eating'], ['By next week, I ___ (finish) my project.', 'will have finished'], ['He ___ (go) to school every day.', 'goes'], ['We ___ (see) that film last month.', 'saw'], ['She ___ (live) here since 2019.', 'has lived'], ['Look! The baby ___ (sleep).', 'is sleeping']]); return [`Fill in the blank with the correct form of the verb:\n${s}`, c]; } },
+  { subject:'English', lv:'P3-S4', topic:'Prepositions and connectors', type:'memory', make(){ const [s, c] = pickOne([['She is good ___ drawing.', 'at'], ['He apologised ___ being late.', 'for'], ['We have lived here ___ 2015.', 'since'], ['The cat jumped ___ the wall.', 'over'], ['I am interested ___ science.', 'in'], ['___ it was raining, we played outside.', 'Although']]); return [`Fill in the blank:\n${s}`, c]; } },
+  // Chinese and Higher Chinese
+  { subject:'Chinese', lv:'P3-JC2', topic:'词语与成语', type:'memory', make(){ return pickOne([['"一石二鸟"是什么意思？', '做一件事得到两个好处'], ['"半途而废"是什么意思？', '做事做到一半就放弃'], ['"井底之蛙"比喻什么样的人？', '见识狭窄的人'], ['"对牛弹琴"是什么意思？', '对不懂道理的人讲道理，白费力气'], ['"守株待兔"比喻什么？', '不努力，只想靠运气得到好处'], ['"画龙点睛"是什么意思？', '在关键的地方加上一笔，使内容更生动']]); } },
+  { subject:'Higher Chinese', lv:'P5-JC2', topic:'词语与成语', type:'memory', make(){ return pickOne([['"胸有成竹"是什么意思？', '做事之前已有完整的计划，很有把握'], ['"亡羊补牢"比喻什么？', '出了问题以后及时补救，还不算晚'], ['"杯弓蛇影"比喻什么？', '因疑神疑鬼而自相惊扰'], ['"塞翁失马"说明什么道理？', '坏事有时也能变成好事'], ['"破釜沉舟"是什么意思？', '下定决心，不留退路']]); } },
+  // History
+  { subject:'History', lv:'S1-S2', topic:'Merger and separation (1963 to 1965)', type:'memory', make(){ return pickOne([['When did Singapore become part of Malaysia?', '16 September 1963'], ['When did Singapore separate from Malaysia?', '9 August 1965'], ['Who was Singapore\'s first Prime Minister?', 'Lee Kuan Yew'], ['In which year did Stamford Raffles arrive in Singapore?', '1819'], ['When did the Japanese Occupation of Singapore begin?', 'February 1942']]); } },
+  { subject:'History', lv:'S3-JC2', topic:'Origins of the Cold War', type:'memory', make(){ return pickOne([['Which two superpowers were the main rivals in the Cold War?', 'The USA and the USSR'], ['In which year did the Cuban Missile Crisis happen?', '1962'], ['In which year did the Berlin Wall fall?', '1989'], ['When did the Korean War begin?', '1950']]); } },
+  // Geography
+  { subject:'Geography', lv:'S1-JC2', topic:'Weather and climate', type:'concept', make(){ return pickOne([['What type of rainfall forms when moist air rises over mountains?', 'Relief rainfall'], ['What type of rainfall is common in Singapore in the afternoon, caused by strong heating?', 'Convectional rainfall'], ['What instrument measures air pressure?', 'A barometer'], ['What is the main gas that causes the enhanced greenhouse effect?', 'Carbon dioxide']]); } },
+  { subject:'Geography', lv:'S3-JC2', topic:'Tectonics: plate boundaries, earthquakes and volcanoes', type:'memory', make(){ return pickOne([['At what kind of plate boundary do plates move apart?', 'A divergent boundary'], ['At what kind of plate boundary do plates move towards each other?', 'A convergent boundary'], ['What is the point on the surface directly above an earthquake\'s focus called?', 'The epicentre']]); } },
+  // Literature
+  { subject:'Literature', lv:'S1-JC2', topic:'Poetry: imagery, tone and sound devices', type:'memory', make(){ return pickOne([['What is a simile?', 'A comparison using "like" or "as"'], ['What is a metaphor?', 'A comparison that says one thing is another, without "like" or "as"'], ['What is personification?', 'Giving human qualities to something non-human'], ['What is alliteration?', 'Repeating the same first sound in nearby words'], ['What is the tone of a poem?', 'The writer\'s attitude or feeling towards the subject']]); } },
+];
+GENERATORS.forEach(g => { g.levels = expandLv(g.lv); });
+function generateQuestions(subs, n){
+  const pool = GENERATORS.filter(g => subs.includes(g.subject) && g.levels.includes(S.level));
+  if (!pool.length) return [];
+  const out = [], seenQ = new Set();
+  for (let tries = 0; out.length < n && tries < n * 6; tries++){
+    const g = pickOne(pool); const [q, correct] = g.make();
+    if (seenQ.has(q)) continue; seenQ.add(q);
+    out.push({ auto:true, subject:g.subject, topic:g.topic, type:g.type, q, correct });
+  }
+  return out;
+}
+// Turn your typed-out notes into review cards for the same subject
+function notesQuestions(subs, n){
+  return shuffle(S.notes.filter(nt => subs.includes(nt.subject)).flatMap(nt => buildNoteQuiz(nt).map(q => ({
+    fromNote:true, subject:nt.subject, topic:q.section, type:'memory', correct:q.correct,
+    q:`${q.prompt}${q.statement ? `\n“${q.statement}”` : ''}${q.kind !== 'tf' ? `\nChoose from: ${q.options.join(' / ')}` : ''}`,
+    explain:`${q.explain} From your notes: “${q.src}”`,
+  })))).slice(0, n);
+}
+const topicMatch = (topic, key) => key.split(/[^a-z0-9一-鿿]+/).filter(w => w.length > 3).some(w => String(topic || '').toLowerCase().includes(w));
+
+function buildDeck(subject, mode, topic){
+  if (mode === 'mistakes') return shuffle(S.mistakes.filter(m => !subject || m.subject === subject).map(m => ({ ...m, own:true })));
   const tier = tierOf(S.level);
   const subs = subject ? [subject] : S.subjects;
   const pick = q => subs.includes(q.subject);
   // Only questions taught at (or just before) this level
   let deck = BANK.filter(q => q.lv.includes(S.level) && pick(q));
-  if (!deck.length) deck = BANK.filter(q => q.lv.includes(S.level));
+  if (!deck.length && !subject) deck = BANK.filter(q => q.lv.includes(S.level));
   if (!deck.length) deck = BANK.filter(q => q.tier === tier && pick(q));
-  deck = deck.sort(() => Math.random() - 0.5);
-  // Your real mistakes always come back; example ones only if they fit your current level
-  const own = S.mistakes.filter(m => pick(m) && (!m.example || m.lv?.includes(S.level))).map(m => ({ ...m, own:true }));
-  return [...own, ...deck.filter(q => !S.seen.has(q.q)), ...deck.filter(q => S.seen.has(q.q))];
+  deck = [...notesQuestions(subs, 12), ...generateQuestions(subs, 12), ...deck];
+  if (topic){ const key = topic.toLowerCase(), only = deck.filter(q => topicMatch(q.topic, key)); if (only.length >= 2) deck = only; }
+  deck = shuffle(deck);
+  return [...deck.filter(q => !S.seen.has(q.q)), ...deck.filter(q => S.seen.has(q.q))];
 }
 const AI_OFF = ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'];
 function aiOff(code){ S.sample = null; S.aiState = code === 'not_granted' ? 'notallowed' : code === 'sampling_disabled' ? 'nokey' : 'unavailable'; }
@@ -1391,11 +1538,19 @@ function aiNotice(){
   return box("Claude features aren't switched on yet.", 'They need a Claude API key: add ANTHROPIC_API_KEY in Vercel, then redeploy. For now, write your own notes and mark your own work.', true);
 }
 
-async function startReview({ rescue = false, subject = '', topic = '' } = {}){
-  const target = rescue ? rescueN() : sessionN();
-  R = { deck: buildDeck(subject), rescue, subject, topic, target, done:0, idx:0, work:'', photo:null, photoErr:'', check:null, good:0, again:0, finished:false, loading:!!S.sample };
+async function startReview(opts = {}){
+  const { rescue = false, subject = '', topic = '', mode = '' } = opts;
+  const deck = buildDeck(subject, mode, topic);
+  if (!deck.length && !(S.sample && mode !== 'mistakes')){
+    S.flash = mode === 'mistakes' ? 'No mistakes to review yet.' : `There are no ${subject || ''} questions for ${S.level} yet. Upload some notes and use Quiz me, or add mistakes.`;
+    go('revise'); return;
+  }
+  // Rescue sessions need their full count; others stop when you've seen every question once
+  const willFill = S.sample && mode !== 'mistakes';
+  const target = rescue ? rescueN() : willFill ? sessionN() : Math.min(sessionN(), deck.length);
+  R = { deck, rescue, subject, topic, mode, opts, target, done:0, idx:0, work:'', photo:null, photoErr:'', check:null, good:0, again:0, added:0, finished:false, loading:willFill };
   go('revise');
-  if (!S.sample) return;
+  if (!willFill) return;
   const session = R;
   session.ctl = new AbortController();
   let subs = subject ? [subject] : S.subjects;
@@ -1431,13 +1586,14 @@ const currentQ = () => R.deck[R.idx % R.deck.length];
 // With Claude: rating opens after the check. Without: after you press Check my answer.
 const gradesOpen = () => S.sample ? (R.check?.state === 'done' || R.check?.state === 'err') : !!R.revealed;
 function renderReview(){
-  const label = R.rescue ? 'Rescue session' : R.subject ? `${R.subject} quiz` : 'Review session';
+  const label = R.rescue ? 'Rescue session' : R.mode === 'mistakes' ? `Reviewing my mistakes${R.subject ? ' · ' + R.subject : ''}` : R.subject ? `${R.subject} quiz` : 'Review session';
   if (R.loading) return `<div><p class="steps">${esc(label)}</p><h2>Getting fresh questions</h2></div>
       <p class="hint" role="status">Claude is writing new ${esc(S.level)} questions…</p>
       <div class="actions"><button class="btn ghost" type="button" data-act="use-bank">Use example questions instead</button></div>`;
   if (R.finished) return `<div><p class="steps">${esc(label)} complete</p><h2>Nice work</h2></div>
       <p>${R.done} cards done, ${R.good} rated Good or Easy. ${R.gain ? `${esc(petName())} gained +${R.gain} health and is at ${health()}.` : `${esc(petName())} is at ${health()} health.`} Streak: ${S.streak} day${S.streak === 1 ? '' : 's'}.</p>
-      <div class="actions"><button class="btn" type="button" data-act="start-review">Do another session</button>
+      ${R.added ? `<p class="flash">${R.added} question${R.added === 1 ? '' : 's'} you got wrong ${R.added === 1 ? 'was' : 'were'} added to Mistakes.</p>` : ''}
+      <div class="actions"><button class="btn" type="button" data-act="again-session">Do another session</button>
         <button class="btn ghost" type="button" data-act="review-done">Back to Revise</button></div>`;
   const q = currentQ();
   const canCheck = S.sample && (R.work.trim() || (R.photo && S.sampleImages));
@@ -1454,7 +1610,7 @@ function renderReview(){
   }
   return `<div class="row"><p class="steps">${esc(label)} · card ${R.done + 1} of ${R.target}</p><button type="button" class="link" data-act="end">End session</button></div>
     <div class="prog" aria-hidden="true"><i style="width:${Math.round(R.done / R.target * 100)}%"></i></div>
-    <div class="qcard"><p class="meta">${esc(q.subject)} · ${esc(q.topic)} <span class="chip">${q.own ? 'Your mistake' : q.gen ? 'New from Claude' : 'Example question'}</span></p>
+    <div class="qcard"><p class="meta">${esc(q.subject)} · ${esc(q.topic)} <span class="chip">${q.own ? 'Your mistake' : q.fromNote ? 'From your notes' : q.gen ? 'New from Claude' : q.auto ? 'Practice question' : 'Example question'}</span></p>
       <p class="q">${esc(q.q)}</p>${q.img ? `<img class="qimg" src="${q.img}" alt="Photo of the question you logged">` : ''}</div>
     ${S.sample ? `<div class="drop" data-drop="work">${drop}</div>` : ''}
     ${R.photoErr ? `<p class="err">${esc(R.photoErr)}</p>` : ''}
@@ -1469,18 +1625,23 @@ function renderReview(){
               <div><h4>Your answer</h4><p>${esc(R.work.trim() || 'Compare it with what you wrote on paper.')}</p></div></div>`
           : '<p class="hint">No correct answer was saved for this question. Check it against your notes or textbook.</p>')}
         <div class="ans">${q.own && !q.example && q.mine ? `<div class="wrong"><h4>You wrote last time</h4><p>${esc(q.mine)}</p></div>` : ''}
-          <div><h4>Tip</h4><p>${esc(TYPES[q.type]?.fix || 'Check each step of your working.')}</p></div></div>
+          <div><h4>${q.explain ? 'Why' : 'Tip'}</h4><p>${esc(q.explain || TYPES[q.type]?.fix || 'Check each step of your working.')}</p></div></div>
         <p style="font-weight:700">How well did you know it?</p>
         <div class="grades" role="group" aria-label="Rate your answer">
-          <button type="button" data-g="0">Again<small>10 min</small></button><button type="button" data-g="1">Hard<small>1d</small></button>
-          <button type="button" data-g="2">Good<small>1d</small></button><button type="button" data-g="3">Easy<small>3d</small></button></div>`}`;
+          <button type="button" data-g="0">Again<small>got it wrong</small></button><button type="button" data-g="1">Hard<small>struggled</small></button>
+          <button type="button" data-g="2">Good<small>got it</small></button><button type="button" data-g="3">Easy<small>too easy</small></button></div>`}`;
 }
 function grade(g){
   const q = currentQ();
   S.seen.add(q.q);
+  if (S.seen.size > 400) S.seen = new Set([...S.seen].slice(-300));
   R.done++; S.stats.reviewed++;
   if (g >= 2){ R.good++; S.stats.good++; }
   else { R.again++; if (q.type && !q.own){ S.stats.missQ = S.stats.missQ || {}; S.stats.missQ[q.q] = q.type; } } // your own mistakes are already counted
+  if (g === 0 && !q.own && !S.mistakes.some(m => m.q === q.q)){
+    S.mistakes.unshift({ id:uid(), date:Date.now(), subject:q.subject, topic:q.topic || 'Review', q:q.q, mine:R.work.trim(), correct:q.correct || '', type:q.type || '', fromReview:true });
+    R.added++;
+  }
   if (R.photo) URL.revokeObjectURL(R.photo.url);
   Object.assign(R, { idx: R.idx + 1, work:'', photo:null, photoErr:'', check:null, revealed:false });
   if (R.done >= R.target){
@@ -1846,7 +2007,7 @@ document.addEventListener('click', e => {
     case 'quiz-save-missed': {
       const Q = S.quiz, n = S.notes.find(x => x.id === Q.noteId);
       Q.answers.filter(a => a.answer !== a.q.correct).forEach(a => S.mistakes.unshift({ id:uid(), date:Date.now(), subject:n.subject, topic:String(a.q.section).slice(0, 60),
-        q:`${a.q.prompt}\n“${a.q.statement}”${a.q.kind === 'def' ? '\nOptions: ' + a.q.options.join(' / ') : ''}`, mine:a.answer, correct:a.q.correct, type:'memory' }));
+        q:`${a.q.prompt}${a.q.statement ? `\n“${a.q.statement}”` : ''}${a.q.kind !== 'tf' ? '\nOptions: ' + a.q.options.join(' / ') : ''}`, mine:a.answer, correct:a.q.correct, type:'memory' }));
       Q.saved = true; S.flash = 'Added the questions you missed to Mistakes. They come first in your next review.'; render(); break; }
     case 'read-note': S.reading = id; render(); window.scrollTo({ top:0 });
       { const n = S.notes.find(x => x.id === id); (n?.files || []).forEach((f, i) => { if (!f.text && typing[f.path] === undefined && isPdf(f)) typeOutFile(id, i); }); } break;
@@ -1889,9 +2050,11 @@ document.addEventListener('click', e => {
     case 'cancel-change': Object.assign(S, S.prevPet); S.changing = false; render(); break;
     case 'save-pet': S.changing = false; S.flash = `Saved. ${petName()} still has ${health()} health.`; render(); break;
     case 'logout': lockApp(); break;
-    case 'start-review': startReview(); break;
+    case 'start-review': case 'go-revise': R = null; go('revise'); break;
+    case 'start-mistakes': startReview({ mode:'mistakes', subject: S.mistakeSubject || '' }); break;
+    case 'again-session': startReview(R?.opts || {}); break;
     case 'start-quiz': startReview({ subject: S.quizSubject || S.subjects[0], topic: S.quizTopic }); break;
-    case 'start-rescue': startReview({ rescue:true }); break;
+    case 'start-rescue': startReview(S.mistakes.length ? { rescue:true, mode:'mistakes' } : { rescue:true, subject: S.quizSubject || S.subjects[0] }); break;
     case 'end': case 'review-done': R?.ctl?.abort(); if (R?.photo) URL.revokeObjectURL(R.photo.url); R = null; go('revise'); break;
     case 'use-bank': R.ctl?.abort(); R.loading = false; render(); break;
     case 'remove-photo': URL.revokeObjectURL(R.photo.url); R.photo = null; R.check = null; render(); break;
@@ -1954,6 +2117,7 @@ document.addEventListener('change', e => {
   if (t.dataset.mtype){ const m = S.mistakes.find(x => x.id === t.dataset.mtype); if (m){ m.type = t.value; render(); document.getElementById('mt-' + m.id)?.focus(); } }
   if (id === 'mf-subject'){ S.mFilter.subject = t.value; render(); document.getElementById('mf-subject')?.focus(); }
   if (id === 'mf-type'){ S.mFilter.type = t.value; render(); document.getElementById('mf-type')?.focus(); }
+  if (id === 'mistake-subject'){ S.mistakeSubject = t.value; render(); document.getElementById('mistake-subject')?.focus(); }
   if (id === 'timer-subject'){ S.timerSubject = t.value; }
   if (id === 'quiz-subject'){ S.quizSubject = t.value; S.quizTopic = ''; render(); document.getElementById('quiz-subject')?.focus(); }
   if (id === 'quiz-topic'){ S.quizTopic = t.value; render(); document.getElementById('quiz-topic')?.focus(); }
