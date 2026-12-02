@@ -175,6 +175,8 @@ label.btn:focus-within{outline:3px solid var(--blue); outline-offset:2px}
 .animal small{font-size:.72rem; color:var(--muted); line-height:1.3}
 .animal[aria-pressed="true"]{border-color:var(--blue); background:var(--blue-soft)}
 .animal.locked{cursor:not-allowed; opacity:.55}
+.animal .power,.hp-box .power{font-family:var(--mono); font-size:.68rem; letter-spacing:.04em; text-transform:uppercase; color:var(--blue); font-weight:500}
+.animal .unlock{color:var(--warn); font-weight:700}
 .animal .lock{position:absolute; top:6px; right:8px; font-family:var(--mono); font-size:.62rem; color:var(--muted)}
 
 /* Dashboard */
@@ -337,15 +339,29 @@ const LOGO = `<svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
   <path class="tick" d="M19.5 24.5l3.5 3.5 6.5-8"/></svg><span class="wm"><b>Error</b> Ledger</span>`;
 
 const ANIMALS = [
-  {id:'fox',   em:'🦊', name:'Fox',      trait:'Quick learner. Happy with short sessions.'},
-  {id:'owl',   em:'🦉', name:'Owl',      trait:'Night owl. Late-night reviews count extra.'},
-  {id:'axo',   em:'🦎', name:'Axolotl',  trait:'Forgiving. Revives with more health.'},
-  {id:'panda', em:'🐼', name:'Panda',    trait:'Loves streaks. Bonus on 3+ day streaks.'},
-  {id:'turtle',em:'🐢', name:'Turtle',   trait:'Slow and steady. +5 for sessions with no Again.'},
-  {id:'hedge', em:'🦔', name:'Hedgehog', trait:'Shy, but gains double from every session.'},
-  {id:'peng',  em:'🐧', name:'Penguin',  trait:'Unlocks after a 14-day streak.', locked:true},
-  {id:'dragon',em:'🐉', name:'Dragon',   trait:'Unlocks after mastering 50 mistakes.', locked:true},
+  {id:'fox',    em:'🦊', name:'Fox',      power:'Quick Learner', desc:'Review sessions are only 3 cards instead of 5.'},
+  {id:'owl',    em:'🦉', name:'Owl',      power:'Night Owl',     desc:'Sessions you finish between 8pm and 6am give +20 health instead of +10.'},
+  {id:'axo',    em:'🦎', name:'Axolotl',  power:'Regrowth',      desc:'If it dies, the rescue is only 10 cards, and it comes back with 60 health instead of 40.'},
+  {id:'panda',  em:'🐼', name:'Panda',    power:'Streak Snack',  desc:'+5 extra health on every session while your streak is 3 days or more.'},
+  {id:'turtle', em:'🐢', name:'Turtle',   power:'Steady Shell',  desc:'+5 extra health when you finish a session without pressing Again.'},
+  {id:'hedge',  em:'🦔', name:'Hedgehog', power:'Double Up',     desc:'Every review session gives +20 health instead of +10.'},
+  {id:'peng',   em:'🐧', name:'Penguin',  power:'Ice Shield',    desc:'The first day you miss costs no health, so it survives 4 days without studying instead of 3.',
+    unlock:{ label:'Reach a 14-day streak', need:14, have:() => S.best }},
+  {id:'dragon', em:'🐉', name:'Dragon',   power:'Dragon Fire',   desc:'Review sessions give +15 health, and each mistake you log gives +10 instead of +5.',
+    unlock:{ label:'Rate 50 cards Good or Easy', need:50, have:() => S.stats.good }},
 ];
+const isLocked = a => !!a.unlock && a.unlock.have() < a.unlock.need;
+// How each power changes the numbers
+const sessionN = () => S.animal === 'fox' ? 3 : 5;          // cards in a review session
+const rescueN = () => S.animal === 'axo' ? 10 : 20;          // cards in a rescue session
+function sessionGain(again){                                  // health from finishing a review session
+  const a = S.animal, hour = new Date().getHours();
+  let g = a === 'hedge' ? 20 : a === 'dragon' ? 15 : (a === 'owl' && (hour >= 20 || hour < 6)) ? 20 : 10;
+  if (a === 'turtle' && again === 0) g += 5;
+  if (a === 'panda' && S.streak >= 3) g += 5;
+  return g;
+}
+const daysLeft = h => Math.ceil(h / DAILY_LOSS) + (S.animal === 'peng' && h > 0 ? 1 : 0);
 const STATES = [
   {min:70, key:'thriving', label:'Thriving', color:'var(--ok)',   say:n=>`${n} is bouncing around. Nice work!`},
   {min:40, key:'okay',     label:'Okay',     color:'var(--blue)', say:n=>`${n} is fine, but would love a review.`},
@@ -576,7 +592,8 @@ function applyDecay(){
   const today = localDate();
   if (!S.hpDate){ S.hpDate = today; return; }
   const missed = daysBetween(S.hpDate, today) - 1;
-  if (missed > 0){ S.hp = Math.max(0, S.hp - DAILY_LOSS * missed); S.hpDate = localDate(shiftDay(new Date(), -1)); }
+  const lost = S.animal === 'peng' ? missed - 1 : missed; // Penguin's Ice Shield
+  if (missed > 0){ S.hp = Math.max(0, S.hp - DAILY_LOSS * Math.max(0, lost)); S.hpDate = localDate(shiftDay(new Date(), -1)); }
 }
 
 /* Supabase: real logins, and one private row of saved progress per user */
@@ -682,9 +699,11 @@ function emailField(id){
 }
 const PROTO = `<p class="note">Your password is handled by Supabase and is never stored as plain text.</p>`;
 function animalGrid(){
-  return `<div class="animals" role="group" aria-label="Animals">${ANIMALS.map(x => `
-    <button type="button" class="animal${x.locked ? ' locked' : ''}" data-animal="${x.id}" aria-pressed="${x.id === S.animal}" ${x.locked ? 'aria-disabled="true"' : ''}>
-      ${x.locked ? '<span class="lock">LOCKED</span>' : ''}<span class="em" aria-hidden="true">${x.em}</span><b>${x.name}</b><small>${esc(x.trait)}</small></button>`).join('')}</div>`;
+  return `<div class="animals" role="group" aria-label="Animals">${ANIMALS.map(x => { const locked = isLocked(x); return `
+    <button type="button" class="animal${locked ? ' locked' : ''}" data-animal="${x.id}" aria-pressed="${x.id === S.animal}" ${locked ? 'aria-disabled="true"' : ''}>
+      ${locked ? '<span class="lock">LOCKED</span>' : ''}<span class="em" aria-hidden="true">${x.em}</span><b>${x.name}</b>
+      <span class="power">${x.power}</span><small>${esc(x.desc)}</small>
+      ${locked ? `<small class="unlock">To unlock: ${x.unlock.label} (${Math.min(x.unlock.have(), x.unlock.need)}/${x.unlock.need})</small>` : ''}</button>`; }).join('')}</div>`;
 }
 
 function renderAuth(){
@@ -734,7 +753,7 @@ function renderAuth(){
   if (S.view === 'newpw') c.innerHTML = `<div><h2>Choose a new password</h2><p class="hint">At least 8 characters.</p></div>
       <form id="f-newpw" novalidate>${pwField('np-pw', 'New password', 'new-password')}<button class="btn" type="submit">Save new password</button></form>`;
   $('#pet').textContent = a.em;
-  $('#bubble').textContent = S.view === 'pick' ? `I'm ${a.name}. ${a.trait}` : 'Hi! Pick me when you sign up.';
+  $('#bubble').textContent = S.view === 'pick' ? `I'm ${a.name}. My power, ${a.power}: ${a.desc}` : 'Hi! Pick me when you sign up.';
 }
 const validAge = v => v === '' || (/^\d+$/.test(v) && +v >= 5 && +v <= 25);
 function ageField(){
@@ -781,6 +800,7 @@ function petBox(){
     <button type="button" class="petbtn" data-act="change-pet" aria-label="Change animal or name" title="Change animal or name"><span class="pet ${st.key}" aria-hidden="true">${a.em}</span></button>
     <div class="hp-box">
       <span class="hint">${esc(nm)}${nm !== a.name ? ` · ${a.name}` : ''}</span>
+      <span class="power" title="${esc(a.desc)}">Power: ${a.power}</span>
       <b>${h}<small>/100 health</small></b>
       <div class="hp" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${h}" aria-label="${esc(nm)}'s health"><i style="width:${h}%; background:${st.color}"></i></div>
       <span class="state" style="color:${st.color}">${st.label}</span>
@@ -790,7 +810,7 @@ function petBox(){
 function tips(){
   const nm = petName(), h = health(), t = [];
   const counts = errorCounts(); const top = topError(counts);
-  if (h === 0) t.push(`${nm} has died. Finish a 20-card rescue session within 24 hours to bring them back.`);
+  if (h === 0) t.push(`${nm} has died. Finish a ${rescueN()}-card rescue session within 24 hours to bring them back.`);
   else if (h < 40) t.push(`${nm} is ${stateFor(h).label.toLowerCase()}. One review session today takes them to ${Math.min(100, h + 10)} health.`);
   if (!S.studiedToday && h > 0) t.push(S.streak ? `Do a review session today to keep your ${S.streak}-day streak.` : 'Finish one review session today to start a streak.');
   if (top) t.push(`${TYPES[top].label} is your most common error. ${TYPES[top].fix}`);
@@ -907,8 +927,8 @@ function viewDashboard(){
           <p class="hint" style="margin-top:6px">${studied} of the last 7 days</p></div>
         ${petBox()}
       </div>
-      ${h === 0 ? `<p class="banner">${esc(nm)} has died. Finish a 20-card rescue session within 24 hours to bring them back.</p>`
-        : `<p class="hint">${S.studiedToday ? 'You studied today. Come back tomorrow to keep your streak.' : S.streak ? "Do a review session today or you'll lose your streak." : 'Finish a review session to start a streak.'} With no studying, ${esc(nm)} dies in ${Math.ceil(h / DAILY_LOSS)} day${Math.ceil(h / DAILY_LOSS) === 1 ? '' : 's'}.</p>`}
+      ${h === 0 ? `<p class="banner">${esc(nm)} has died. Finish a ${rescueN()}-card rescue session within 24 hours to bring them back.</p>`
+        : `<p class="hint">${S.studiedToday ? 'You studied today. Come back tomorrow to keep your streak.' : S.streak ? "Do a review session today or you'll lose your streak." : 'Finish a review session to start a streak.'} With no studying, ${esc(nm)} dies in ${daysLeft(h)} day${daysLeft(h) === 1 ? '' : 's'}.</p>`}
       <div class="actions">
         ${h === 0 ? '<button class="btn" type="button" data-act="start-rescue">Start rescue session</button>' : '<button class="btn" type="button" data-act="start-review">Start a review session</button>'}
         <button class="btn ghost" type="button" data-act="go-log">Log a mistake</button>
@@ -929,10 +949,11 @@ function viewDashboard(){
         <button type="button" class="link" data-tab="insights" style="align-self:flex-start">See all insights</button></section>
       <section class="panel"><h2>How ${esc(nm)} stays alive</h2>
         <ul class="rules">
-          <li><span class="k">+10</span><span>Each review session (5 cards)</span></li>
-          <li><span class="k">+5</span><span>Each mistake you log (up to +15 a day)</span></li>
+          <li><span class="k">Power</span><span><b>${animal().power}</b>: ${esc(animal().desc)}</span></li>
+          <li><span class="k">+${sessionGain(0)}</span><span>Each review session (${sessionN()} cards)</span></li>
+          <li><span class="k">+${S.animal === 'dragon' ? 10 : 5}</span><span>Each mistake you log (up to +${S.animal === 'dragon' ? 30 : 15} a day)</span></li>
           <li><span class="k">−${DAILY_LOSS}/day</span><span>Any day with no studying</span></li>
-          <li><span class="k">3 days</span><span>With no studying, ${esc(nm)} dies. You get 24 hours to revive them with a 20-card rescue session.</span></li>
+          <li><span class="k">3 days</span><span>With no studying, ${esc(nm)} dies. You get 24 hours to revive them with a ${rescueN()}-card rescue session.</span></li>
           <li><span class="k">Streak</span><span>Goes up once for each day you finish a session. Missing a day resets it to 0.</span></li>
         </ul></section>
     </div>
@@ -1057,10 +1078,10 @@ function viewRevise(){
   const qs = S.quizSubject || S.subjects[0];
   return `<section class="panel">
       <div><h1>Revise</h1><p class="hint">${S.sample ? 'Answer on paper, upload a photo of your work, and Claude checks it.' : 'Answer on paper, then check your answer and rate how well you knew it.'} ${waiting ? `${waiting} of your mistakes come first.` : ''}</p></div>
-      ${h === 0 ? `<p class="banner">${esc(petName())} has died. Only a rescue session (20 cards) can bring them back.</p>
+      ${h === 0 ? `<p class="banner">${esc(petName())} has died. Only a rescue session (${rescueN()} cards) can bring them back.</p>
         <div class="actions"><button class="btn" type="button" data-act="start-rescue">Start rescue session</button></div>`
       : `<div class="opt-cards">
-          <div class="opt"><h3>Review session</h3><p class="hint">5 questions: your own mistakes first, then new questions from all your subjects. Feeds ${esc(petName())} +10.</p>
+          <div class="opt"><h3>Review session</h3><p class="hint">${sessionN()} questions: your own mistakes first, then questions from all your subjects. Feeds ${esc(petName())} +${sessionGain(0)} health.</p>
             <button class="btn" type="button" data-act="start-review">Start review</button></div>
           <div class="opt"><h3>Subject quiz</h3><p class="hint">5 questions from one subject, or one topic from your ${esc(S.level)} syllabus.</p>
             <div class="field"><label for="quiz-subject">Subject</label><select id="quiz-subject">${S.subjects.map(s => `<option ${s === qs ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
@@ -1102,7 +1123,7 @@ function aiNotice(){
 }
 
 async function startReview({ rescue = false, subject = '', topic = '' } = {}){
-  const target = rescue ? 20 : 5;
+  const target = rescue ? rescueN() : sessionN();
   R = { deck: buildDeck(subject), rescue, subject, topic, target, done:0, idx:0, work:'', photo:null, photoErr:'', check:null, good:0, again:0, finished:false, loading:!!S.sample };
   go('revise');
   if (!S.sample) return;
@@ -1146,7 +1167,7 @@ function renderReview(){
       <p class="hint" role="status">Claude is writing new ${esc(S.level)} questions…</p>
       <div class="actions"><button class="btn ghost" type="button" data-act="use-bank">Use example questions instead</button></div>`;
   if (R.finished) return `<div><p class="steps">${esc(label)} complete</p><h2>Nice work</h2></div>
-      <p>${R.done} cards done, ${R.good} rated Good or Easy. ${esc(petName())} is at ${health()} health. Streak: ${S.streak} day${S.streak === 1 ? '' : 's'}.</p>
+      <p>${R.done} cards done, ${R.good} rated Good or Easy. ${R.gain ? `${esc(petName())} gained +${R.gain} health and is at ${health()}.` : `${esc(petName())} is at ${health()} health.`} Streak: ${S.streak} day${S.streak === 1 ? '' : 's'}.</p>
       <div class="actions"><button class="btn" type="button" data-act="start-review">Do another session</button>
         <button class="btn ghost" type="button" data-act="review-done">Back to Revise</button></div>`;
   const q = currentQ();
@@ -1196,12 +1217,12 @@ function grade(g){
   if (R.done >= R.target){
     R.finished = true;
     const before = health();
-    if (R.rescue) setHealth(S.animal === 'axo' ? 60 : 40);
-    else setHealth(before + (S.animal === 'hedge' ? 20 : 10) + (S.animal === 'turtle' && R.again === 0 ? 5 : 0));
     const today = localDate();
     if (!S.studyDays.includes(today)) S.studyDays.push(today);
     refreshDerived();
     S.best = Math.max(S.best, S.streak);
+    if (R.rescue) setHealth(S.animal === 'axo' ? 60 : 40);
+    else { R.gain = sessionGain(R.again); setHealth(before + R.gain); }
   }
   render();
 }
@@ -1349,7 +1370,8 @@ function saveMistake(another){
   let msg = 'Mistake saved. It comes first in your next review.';
   const today = localDate();
   if (S.logGain.date !== today) S.logGain = { date:today, n:0 };
-  if (S.logGain.n < 15){ S.logGain.n += 5; setHealth(health() + 5); msg += ` ${petName()} +5 health.`; }
+  const per = S.animal === 'dragon' ? 10 : 5, cap = per * 3;
+  if (S.logGain.n < cap){ S.logGain.n += per; setHealth(health() + per); msg += ` ${petName()} +${per} health.`; }
   else S.hpDate = today; // logging still counts as studying today for your pet
   const subj = d.subject;
   S.logDraft = blankLog(); S.logDraft.subject = subj;
@@ -1521,7 +1543,7 @@ document.addEventListener('click', e => {
     S.subjects = S.subjects.includes(s) ? S.subjects.filter(x => x !== s) : SUBJECTS.filter(x => x === s || S.subjects.includes(x)); render(); return; }
   const an = t.closest('[data-animal]');
   if (an){ const x = ANIMALS.find(a => a.id === an.dataset.animal);
-    if (x.locked){ if (!TAB_IDS.includes(S.view)) $('#bubble').textContent = `${x.name}: ${x.trait}`; return; }
+    if (isLocked(x)){ if (!TAB_IDS.includes(S.view)) $('#bubble').textContent = `${x.name} is locked. ${x.unlock.label} to unlock it.`; return; }
     S.animal = x.id; render(); return; }
   const g = t.closest('[data-g]');
   if (g && R){ grade(+g.dataset.g); return; }
