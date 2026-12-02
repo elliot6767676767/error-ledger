@@ -1412,6 +1412,13 @@ function viewRevise(){
                   ${t.before.length ? `<optgroup label="Revision from the year before">${t.before.map(x => `<option ${x === S.quizTopic ? 'selected' : ''}>${esc(x)}</option>`).join('')}</optgroup>` : ''}</select></div>`
               : `<p class="hint">${esc(qs)} isn't in the ${esc(S.level)} syllabus, so questions will be basic.</p>`; })()}
             <button class="btn" type="button" data-act="start-quiz">Start ${esc(S.quizTopic || qs)} quiz</button></div>
+          ${(() => { const qn = S.notes.filter(n => n.body || n.files?.some(f => f.text)); const sel = qn.some(n => n.id === S.quizNote) ? S.quizNote : qn[0]?.id;
+            return `<div class="opt"><h3>Quiz on my notes</h3>${qn.length
+              ? `<p class="hint">Pick one of your notes. You'll get fill-in-the-blank, meaning and true-or-false questions from it, then see which parts to revise.</p>
+                <div class="field"><label for="rev-note">Note</label><select id="rev-note">${qn.map(n => `<option value="${n.id}" ${n.id === sel ? 'selected' : ''}>${esc(n.title)} (${esc(n.subject)})</option>`).join('')}</select></div>
+                <button class="btn" type="button" data-act="start-notequiz">Start notes quiz</button>`
+              : `<p class="hint">No notes with text yet. Write a note, or upload a PDF or photo in My notes (it's typed out for you), then come back.</p>
+                <button class="btn ghost" type="button" data-tab="notes">Go to My notes</button>`}</div>`; })()}
         </div>
         <p class="hint">Questions follow the Singapore MOE syllabus for ${esc(S.level)}: only topics you've been taught by now.</p>`}
     </section>`;
@@ -1487,6 +1494,23 @@ const GENERATORS = [
   { subject:'Geography', lv:'S3-JC2', topic:'Tectonics: plate boundaries, earthquakes and volcanoes', type:'memory', make(){ return pickOne([['At what kind of plate boundary do plates move apart?', 'A divergent boundary'], ['At what kind of plate boundary do plates move towards each other?', 'A convergent boundary'], ['What is the point on the surface directly above an earthquake\'s focus called?', 'The epicentre']]); } },
   // Literature
   { subject:'Literature', lv:'S1-JC2', topic:'Poetry: imagery, tone and sound devices', type:'memory', make(){ return pickOne([['What is a simile?', 'A comparison using "like" or "as"'], ['What is a metaphor?', 'A comparison that says one thing is another, without "like" or "as"'], ['What is personification?', 'Giving human qualities to something non-human'], ['What is alliteration?', 'Repeating the same first sound in nearby words'], ['What is the tone of a poem?', 'The writer\'s attitude or feeling towards the subject']]); } },
+  // Harder questions for upper secondary and JC
+  { subject:'English', lv:'S3-JC2', topic:'Vocabulary', type:'memory', make(){ const [w, m] = pickOne([['ubiquitous', 'present or found everywhere'], ['pragmatic', 'dealing with things in a practical, realistic way'], ['ambivalent', 'having mixed or contradictory feelings'], ['exacerbate', 'to make a problem worse'], ['mitigate', 'to make something less severe'], ['tenuous', 'very weak or slight'], ['scrutinise', 'to examine closely and critically'], ['proliferate', 'to increase rapidly in number'], ['pervasive', 'spreading widely through something'], ['detrimental', 'causing harm'], ['unprecedented', 'never done or known before'], ['juxtapose', 'to place side by side to compare or contrast'], ['circumvent', 'to find a way around a rule or obstacle'], ['complacent', 'too satisfied with oneself, so not careful enough'], ['didactic', 'intended to teach, often in a preachy way'], ['paradigm', 'a typical model or way of thinking']]); return [`What does “${w}” mean?`, m]; } },
+  { subject:'English', lv:'S4-JC2', topic:'General Paper: argumentative essay', type:'concept', make(){ return pickOne([['Name the flaw in this argument: “My neighbour smoked all his life and lived to 95, so smoking is not harmful.”', 'Hasty generalisation: one example is used to prove a general claim'], ['Name the flaw: “We cannot trust her views on climate change because she failed Science in school.”', 'Ad hominem: it attacks the person instead of the argument'], ['Name the flaw: “Either we ban all phones in school or students will never learn anything.”', 'False dilemma: only two extreme options are given'], ['Name the flaw: “If we allow one late submission, soon nobody will hand in work on time.”', 'Slippery slope: it assumes one step leads to an extreme result'], ['Name the flaw: “A famous actor says this diet works, so it must be true.”', 'Appeal to false authority'], ['Name the flaw: “Critics of the policy just want the economy to collapse.”', "Straw man: it misrepresents the other side's view"]]); } },
+  { subject:'English', lv:'S3-JC2', topic:'Editing', type:'misread', make(){ return pickOne([['Correct the error: “Hardly had he arrived than it started to rain.”', '“than” → “when” (Hardly … when)'], ['Correct the error: “No sooner had the bell rang than the students left.”', '“rang” → “rung”'], ['Correct the error: “Neither the manager nor the workers was informed.”', '“was” → “were” (the verb agrees with the nearer subject, “workers”)'], ['Correct the error: “If I would have known, I would have come.”', '“would have known” → “had known”'], ['Correct the error: “Each of the proposals have their merits.”', '“have their” → “has its”'], ['Correct the error: “The reason why he left is because he was unhappy.”', '“because” → “that”']]); } },
+  { subject:'English', lv:'P5-S4', topic:'Synthesis and transformation', type:'method', make(){ return pickOne([['Combine using “Despite”: “It was raining heavily. The match continued.”', 'Despite the heavy rain, the match continued.'], ['Rewrite in reported speech: She said, “I am leaving tomorrow.”', 'She said that she was leaving the next day.'], ['Combine using “Not only … but also”: “He is a talented singer. He is a skilled dancer.”', 'Not only is he a talented singer, but he is also a skilled dancer.'], ['Rewrite in the passive voice: “The committee approved the plan.”', 'The plan was approved by the committee.'], ['Combine using “Unless”: “You must study hard. Otherwise you will fail.”', 'Unless you study hard, you will fail.']]); } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Differentiation and applications', type:'method', make(){ const a = ri(2, 5), b = ri(1, 9), n = ri(3, 6); return [`Differentiate y = (${a}x + ${b})^${n} with respect to x.`, `dy/dx = ${n * a}(${a}x + ${b})^${n - 1}`]; } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Differentiation and applications', type:'method', make(){ const a = ri(2, 6); return pickOne([[`Differentiate y = x·e^(${a}x).`, `dy/dx = e^(${a}x)(1 + ${a}x)`], [`Differentiate y = ln(${a}x² + 1).`, `dy/dx = ${2 * a}x / (${a}x² + 1)`], [`Differentiate y = sin(${a}x)·cos x.`, `dy/dx = ${a}cos(${a}x)cos x − sin(${a}x)sin x`]]); } },
+  { subject:'Math', lv:'JC2', topic:'Definite integrals: area and volume', type:'careless', make(){ const k = ri(2, 5), a = ri(1, 4) * 3; return [`Evaluate the integral of ${a}x² from x = 0 to x = ${k}.`, String(a * k ** 3 / 3)]; } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Sequences and series', type:'concept', make(){ const a = ri(2, 12) * 2, r = pickOne([0.5, 0.25, 0.2]); return [`Find the sum to infinity of the geometric series with first term ${a} and common ratio ${r}.`, num(a / (1 - r))]; } },
+  { subject:'Math', lv:'JC2', topic:'Complex numbers', type:'memory', make(){ const [a, b, c] = pickOne([[3, 4, 5], [5, 12, 13], [8, 15, 17], [6, 8, 10]]); return pickOne([[`Find |${a} + ${b}i|.`, String(c)], [`Find (${a} + ${b}i)(${a} − ${b}i).`, String(a * a + b * b)]]); } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Vectors (lines and planes)', type:'careless', make(){ const v = [ri(-4, 5), ri(-4, 5), ri(-4, 5)], u = [ri(-4, 5), ri(-4, 5), ri(-4, 5)]; return [`Find the scalar product of (${v.join(', ')}) and (${u.join(', ')}).`, String(v[0] * u[0] + v[1] * u[1] + v[2] * u[2])]; } },
+  { subject:'Math', lv:'JC1-JC2', topic:'Discrete random variables and the binomial distribution', type:'method', make(){ const n = pickOne([4, 5, 6]), k = ri(1, n - 1); let c = 1; for (let i = 1; i <= k; i++) c = c * (n - k + i) / i; c = Math.round(c); const d = 2 ** n, g = (x, y) => y ? g(y, x % y) : x, h = g(c, d); return [`X ~ B(${n}, 0.5). Find P(X = ${k}) as a fraction in its simplest form.`, `${c / h}/${d / h}`]; } },
+  { subject:'Physics', lv:'JC1-JC2', topic:'Motion in a circle', type:'method', make(){ const m = ri(1, 5), v = ri(2, 8), r = pickOne([0.5, 1, 2, 4]); return [`A ${m} kg mass moves in a circle of radius ${r} m at ${v} m/s. What is the centripetal force?`, `${num(m * v * v / r)} N`]; } },
+  { subject:'Physics', lv:'JC1-JC2', topic:'Gravitational field', type:'concept', make(){ return pickOne([['If the distance between two masses doubles, what happens to the gravitational force between them?', 'It becomes one quarter (inverse square law)'], ['What is the gravitational potential at infinity?', 'Zero'], ['Why is gravitational potential always negative?', 'Work must be done on a mass to move it to infinity, where the potential is zero']]); } },
+  { subject:'Chemistry', lv:'JC1-JC2', topic:'Acid-base equilibria', type:'careless', make(){ const p = ri(1, 4); return [`What is the pH of a 1 × 10^−${p} mol dm^−3 solution of hydrochloric acid?`, String(p)]; } },
+  { subject:'Chemistry', lv:'JC1-JC2', topic:'Chemical energetics', type:'concept', make(){ return pickOne([['Is the enthalpy change of combustion positive or negative?', 'Negative (exothermic)'], ["State Hess's law.", 'The total enthalpy change of a reaction is the same whatever route is taken, as long as the start and end are the same'], ['Why is the enthalpy change of atomisation always positive?', 'Energy is needed to break bonds to form gaseous atoms']]); } },
+  { subject:'Biology', lv:'JC1-JC2', topic:'DNA and genomics', type:'memory', make(){ return pickOne([['Why is DNA replication described as semi-conservative?', 'Each new DNA molecule has one original strand and one new strand'], ['Which enzyme joins Okazaki fragments?', 'DNA ligase'], ['In which direction does DNA polymerase add nucleotides?', '5′ to 3′'], ['What is the role of RNA polymerase in transcription?', 'It joins RNA nucleotides to make mRNA from a DNA template']]); } },
 ];
 GENERATORS.forEach(g => { g.levels = expandLv(g.lv); });
 function generateQuestions(subs, n){
@@ -1519,7 +1543,7 @@ function buildDeck(subject, mode, topic){
   let deck = BANK.filter(q => q.lv.includes(S.level) && pick(q));
   if (!deck.length && !subject) deck = BANK.filter(q => q.lv.includes(S.level));
   if (!deck.length) deck = BANK.filter(q => q.tier === tier && pick(q));
-  deck = [...notesQuestions(subs, 12), ...generateQuestions(subs, 12), ...deck];
+  deck = [...generateQuestions(subs, 14), ...deck]; // only questions about this subject (notes have their own quiz)
   if (topic){ const key = topic.toLowerCase(), only = deck.filter(q => topicMatch(q.topic, key)); if (only.length >= 2) deck = only; }
   deck = shuffle(deck);
   return [...deck.filter(q => !S.seen.has(q.q)), ...deck.filter(q => S.seen.has(q.q))];
@@ -2051,6 +2075,10 @@ document.addEventListener('click', e => {
     case 'save-pet': S.changing = false; S.flash = `Saved. ${petName()} still has ${health()} health.`; render(); break;
     case 'logout': lockApp(); break;
     case 'start-review': case 'go-revise': R = null; go('revise'); break;
+    case 'start-notequiz': {
+      const qn = S.notes.filter(n => n.body || n.files?.some(f => f.text));
+      const nid = qn.some(n => n.id === S.quizNote) ? S.quizNote : qn[0]?.id;
+      if (nid){ startNoteQuiz(nid); if (S.quiz) go('notes'); } break; }
     case 'start-mistakes': startReview({ mode:'mistakes', subject: S.mistakeSubject || '' }); break;
     case 'again-session': startReview(R?.opts || {}); break;
     case 'start-quiz': startReview({ subject: S.quizSubject || S.subjects[0], topic: S.quizTopic }); break;
@@ -2117,6 +2145,7 @@ document.addEventListener('change', e => {
   if (t.dataset.mtype){ const m = S.mistakes.find(x => x.id === t.dataset.mtype); if (m){ m.type = t.value; render(); document.getElementById('mt-' + m.id)?.focus(); } }
   if (id === 'mf-subject'){ S.mFilter.subject = t.value; render(); document.getElementById('mf-subject')?.focus(); }
   if (id === 'mf-type'){ S.mFilter.type = t.value; render(); document.getElementById('mf-type')?.focus(); }
+  if (id === 'rev-note'){ S.quizNote = t.value; }
   if (id === 'mistake-subject'){ S.mistakeSubject = t.value; render(); document.getElementById('mistake-subject')?.focus(); }
   if (id === 'timer-subject'){ S.timerSubject = t.value; }
   if (id === 'quiz-subject'){ S.quizSubject = t.value; S.quizTopic = ''; render(); document.getElementById('quiz-subject')?.focus(); }
